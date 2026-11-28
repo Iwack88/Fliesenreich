@@ -67,7 +67,7 @@ test('32×32 needs research, the preceding expansion and enough gold', () => {
   for (const key of Object.keys(originalSlots)) assert.equal(s.specialSlots[key], true);
   const added = Object.entries(s.tiles).filter(([key]) => !originalTiles[key]).map(([, tile]) => tile);
   assert.equal(added.length, EXPANSION_LAND_TILES);
-  assert.ok(added.every(tile => LAND_TYPES.includes(tile.type) && !inBounds(16, tile.x, tile.y) && inBounds(32, tile.x, tile.y)));
+  assert.ok(added.every(tile => LAND_TYPES.includes(tile.type) && (tile.x >= 12 || tile.y >= 12) && tile.x >= -4 && tile.x < 28 && tile.y >= -4 && tile.y < 28));
   assert.equal(expandWorld(s), false);
 
   const researchedEarly = newState();

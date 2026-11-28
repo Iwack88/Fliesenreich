@@ -20,8 +20,8 @@ test('new worlds spawn random landscape anywhere without replacing start buildin
   assert.ok(land.some(tile => ![[0, -1], [1, 0], [0, 1], [-1, 0]].some(([dx, dy]) => state.tiles[`${tile.x + dx},${tile.y + dy}`])));
   assert.equal(state.tiles['0,0'].type, 'rathaus');
   assert.equal(state.tiles['1,0'].type, 'wachturm');
-  assert.equal(state.tiles['24,24'].type, 'rathaus');
-  assert.equal(state.tiles['24,24'].owner, 'bot');
+  assert.equal(state.tiles['56,56'].type, 'rathaus');
+  assert.equal(state.tiles['56,56'].owner, 'bot');
 });
 
 test('placement accepts only selected free cells within the world', () => {
@@ -58,7 +58,7 @@ test('expansion costs gold once and adds landscape only in the new area', () => 
   for (const [key, tile] of Object.entries(original)) assert.deepEqual(state.tiles[key], tile);
   const added = Object.entries(state.tiles).filter(([key]) => !original[key]).map(([, tile]) => tile);
   assert.equal(added.length, EXPANSION_LAND_TILES);
-  assert.ok(added.every(tile => LAND_TYPES.includes(tile.type) && !inBounds(8, tile.x, tile.y) && inBounds(16, tile.x, tile.y)));
+  assert.ok(added.every(tile => LAND_TYPES.includes(tile.type) && !inBounds(8, tile.x, tile.y) && tile.x >= -4 && tile.x < 12 && tile.y >= -4 && tile.y < 12));
   assert.ok(added.every(tile => !state.specialSlots[`${tile.x},${tile.y}`]));
   assert.equal(expandWorld(state), false);
 });
@@ -79,6 +79,7 @@ test('rarity determines the number of randomly selected free cells, with at leas
   }
   const state = newState();
   state.size = 2;
+  delete state.playerOrigin;
   state.tiles = {};
   for (const [x, y] of [[-1, -1], [0, -1], [-1, 0]]) addTile(state, 'gras', x, y);
   state.deck = ['wald'];
@@ -90,6 +91,7 @@ test('rarity determines the number of randomly selected free cells, with at leas
 test('a card with no free cells can return and select slots when space is available', () => {
   const state = newState();
   state.size = 2;
+  delete state.playerOrigin;
   state.tiles = {};
   for (const x of [-1, 0]) for (const y of [-1, 0]) addTile(state, 'gras', x, y);
   state.deck = ['gras'];

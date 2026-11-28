@@ -1,4 +1,4 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_WEIGHTS, PLACEMENT_SHARE, START_LAND_TILES, EXPANSION_LAND_TILES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, BOT_START, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, MAX_CRAFT_JOBS } from './config.js?v=40';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_WEIGHTS, PLACEMENT_SHARE, START_LAND_TILES, EXPANSION_LAND_TILES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, BOT_START, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, MAX_CRAFT_JOBS } from './config.js?v=41';
 
 const key = (x, y) => `${x},${y}`;
 export const DIRS4 = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -46,14 +46,16 @@ function shuffled(arr) {
 }
 
 export function newState() {
-  const s = { gold: START_GOLD, resources: { ...START_RESOURCES }, research: { completed: false, endsAt: null }, productionAt: Date.now(), banditElapsed: 0, packs: {}, crafting: [], size: WORLD_SIZE, influenceSize: START_SIZE, bot: { ...BOT_START }, nextId: 1, tiles: {}, hand: null, deck: shuffled(Object.entries(START_DECK).flatMap(([id, n]) => Array(n).fill(id))) };
+  const s = { gold: START_GOLD, resources: { ...START_RESOURCES }, research: { completed: false, endsAt: null }, productionAt: Date.now(), banditElapsed: 0, packs: {}, crafting: [], size: WORLD_SIZE, influenceSize: START_SIZE, playerOrigin: { x: -START_SIZE / 2, y: -START_SIZE / 2 }, bot: { ...BOT_START }, nextId: 1, tiles: {}, hand: null, deck: shuffled(Object.entries(START_DECK).flatMap(([id, n]) => Array(n).fill(id))) };
   s.deckRarities = s.deck.map(rollRarity);
   s.deckPlacementSlots = s.deck.map(() => null);
   s.shop = { elapsed: 0, round: 0, offers: [] };
   refreshShop(s);
   s.protectedFields = {};
-  addTile(s, START_TILE, 0, 0);
-  addTile(s, 'wachturm', 1, 0);
+  const startX = s.playerOrigin.x + START_SIZE / 2;
+  const startY = s.playerOrigin.y + START_SIZE / 2;
+  addTile(s, START_TILE, startX, startY);
+  addTile(s, 'wachturm', startX + 1, startY);
   addTile(s, 'rathaus', s.bot.x, s.bot.y).owner = 'bot';
   s.specialSlots = {};
   addLandTiles(s, 0, START_LAND_TILES);
@@ -125,12 +127,14 @@ export function placementRarity(s, type, rarity, x, y) {
 
 // Verteilt Spezial-Bauplätze auf freie Felder ohne Slot, die nicht direkt am Startbereich liegen.
 function addSpecialSlots(s, isNew = () => true) {
-  const half = s.size / 2;
+  const origin = worldOrigin(s);
+  const startX = s.playerOrigin ? s.playerOrigin.x + START_SIZE / 2 : 0;
+  const startY = s.playerOrigin ? s.playerOrigin.y + START_SIZE / 2 : 0;
   const cells = [];
-  for (let x = -half; x < half; x++) for (let y = -half; y < half; y++) {
+  for (let x = origin.x; x < origin.x + s.size; x++) for (let y = origin.y; y < origin.y + s.size; y++) {
     if (!isNew(x, y) || !inPlayerTerritory(s, x, y) || s.tiles[key(x, y)]) continue;
-    if (Math.max(Math.abs(x), Math.abs(y)) <= SPECIAL_SLOT_CLEARANCE ||
-        Math.max(Math.abs(x - 1), Math.abs(y)) <= SPECIAL_SLOT_CLEARANCE) continue;
+    if (Math.max(Math.abs(x - startX), Math.abs(y - startY)) <= SPECIAL_SLOT_CLEARANCE ||
+        Math.max(Math.abs(x - startX - 1), Math.abs(y - startY)) <= SPECIAL_SLOT_CLEARANCE) continue;
     cells.push([x, y]);
   }
   const count = Math.round(cells.length * SPECIAL_SLOT_SHARE);
@@ -247,21 +251,39 @@ export function inBounds(size, x, y) {
   return x >= -half && x < half && y >= -half && y < half;
 }
 
+export function worldOrigin(s) {
+  return s.playerOrigin || { x: -s.size / 2, y: -s.size / 2 };
+}
+
+function inWorld(s, x, y) {
+  const origin = worldOrigin(s);
+  return x >= origin.x && x < origin.x + s.size && y >= origin.y && y < origin.y + s.size;
+}
+
 export function inPlayerTerritory(s, x, y) {
-  if (!s.bot) return s.size == null || inBounds(s.size, x, y);
-  if (!inBounds(s.size, x, y)) return false;
+  if (!s.bot) return s.size == null || inWorld(s, x, y);
+  if (!inWorld(s, x, y)) return false;
   const { x: bx, y: by, size } = s.bot;
   const half = size / 2;
-  return inBounds(s.influenceSize, x, y) &&
+  return inPlayerArea(s, s.influenceSize, x, y) &&
     !(x >= bx - half && x < bx + half && y >= by - half && y < by + half);
+}
+
+function inPlayerArea(s, size, x, y) {
+  if (!s.playerOrigin) return inBounds(size, x, y);
+  return x >= s.playerOrigin.x && x < s.playerOrigin.x + size &&
+    y >= s.playerOrigin.y && y < s.playerOrigin.y + size;
 }
 
 function addLandTiles(s, oldSize, count) {
   const cells = [];
-  for (let x = -s.size / 2; x < s.size / 2; x++) for (let y = -s.size / 2; y < s.size / 2; y++) {
-    if (!inPlayerTerritory(s, x, y) || (oldSize && inBounds(oldSize, x, y))) continue;
+  const origin = worldOrigin(s);
+  const startX = s.playerOrigin ? s.playerOrigin.x + START_SIZE / 2 : 0;
+  const startY = s.playerOrigin ? s.playerOrigin.y + START_SIZE / 2 : 0;
+  for (let x = origin.x; x < origin.x + s.size; x++) for (let y = origin.y; y < origin.y + s.size; y++) {
+    if (!inPlayerTerritory(s, x, y) || (oldSize && inPlayerArea(s, oldSize, x, y))) continue;
     if (s.tiles[key(x, y)] || s.specialSlots?.[key(x, y)]) continue;
-    if (!oldSize && (Math.abs(x) + Math.abs(y) <= 1 || Math.abs(x - 1) + Math.abs(y) <= 1)) continue;
+    if (!oldSize && (Math.abs(x - startX) + Math.abs(y - startY) <= 1 || Math.abs(x - startX - 1) + Math.abs(y - startY) <= 1)) continue;
     cells.push([x, y]);
   }
   if (cells.length < count) throw new Error('Nicht genügend freie Felder für die Landschaftsgenerierung');
@@ -280,7 +302,7 @@ export function expandWorld(s) {
   s.influenceSize = first ? EXPANDED_SIZE : RESEARCHED_SIZE;
   s.specialSlots ||= {};
   addLandTiles(s, oldSize, EXPANSION_LAND_TILES);
-  addSpecialSlots(s, (x, y) => !inBounds(oldSize, x, y));
+  addSpecialSlots(s, (x, y) => !inPlayerArea(s, oldSize, x, y));
   planBandits(s);
   s.gold -= cost;
   return true;
@@ -295,7 +317,8 @@ export function startResearch(s, now = Date.now()) {
 
 export function placeCells(s) {
   const cells = [];
-  for (let x = -s.size / 2; x < s.size / 2; x++) for (let y = -s.size / 2; y < s.size / 2; y++) {
+  const origin = worldOrigin(s);
+  for (let x = origin.x; x < origin.x + s.size; x++) for (let y = origin.y; y < origin.y + s.size; y++) {
     if (inPlayerTerritory(s, x, y) && !s.tiles[key(x, y)]) cells.push([x, y]);
   }
   return cells;
@@ -507,7 +530,8 @@ function replaceWithBandits(s, cells, now) {
 export function spawnBandit(s, now = Date.now()) {
   if (s.hand !== 'banditen_niete') return null;
   const empty = [], occupied = [];
-  for (let x = -s.size / 2; x < s.size / 2; x++) for (let y = -s.size / 2; y < s.size / 2; y++) {
+  const origin = worldOrigin(s);
+  for (let x = origin.x; x < origin.x + s.size; x++) for (let y = origin.y; y < origin.y + s.size; y++) {
     if (!inPlayerTerritory(s, x, y)) continue;
     if (isProtected(s, x, y)) continue;
     const tile = tileAt(s, x, y);
@@ -529,7 +553,7 @@ export function planBandits(s) {
   let changed = false;
   const eligible = (camp, x, y) => {
     const tile = tileAt(s, x, y);
-    return inBounds(s.size, x, y) && Math.max(Math.abs(x - camp.x), Math.abs(y - camp.y)) === 1 &&
+    return inWorld(s, x, y) && Math.max(Math.abs(x - camp.x), Math.abs(y - camp.y)) === 1 &&
       tile?.type !== 'banditen' && !isProtected(s, x, y);
   };
   for (const camp of camps) {
@@ -611,7 +635,7 @@ export function useJoker(s, x, y, now = Date.now()) {
   const tile = tileAt(s, x, y);
   if (!inPlayerTerritory(s, x, y) || tile?.owner === 'bot') return null;
   if (s.hand === 'joker_schutz') {
-    if (!Number.isInteger(x) || !Number.isInteger(y) || !inBounds(s.size, x, y) ||
+    if (!Number.isInteger(x) || !Number.isInteger(y) || !inWorld(s, x, y) ||
         tile?.type === 'banditen' || s.protectedFields?.[key(x, y)]) return null;
     if (!s.protectedFields) s.protectedFields = {};
     s.protectedFields[key(x, y)] = true;
@@ -811,7 +835,7 @@ export const moveStepCost = tile => MOVE_STEP_COST[tileRarity(tile)];
 export const canPayMove = (s, cost) => (s.freeMoves || 0) > 0 || s.gold >= cost;
 
 // Kürzeste Wege über freie Felder, ohne belegte Felder zu überqueren.
-function freePaths(others, tile, half, allowed) {
+function freePaths(others, tile, allowed) {
   const start = { x: tile.x, y: tile.y };
   const paths = new Map([[key(start.x, start.y), [start]]]);
   const queue = [start];
@@ -819,7 +843,7 @@ function freePaths(others, tile, half, allowed) {
     const cur = queue[i];
     for (const [dx, dy] of DIRS4) {
       const x = cur.x + dx, y = cur.y + dy, k = key(x, y);
-      if (paths.has(k) || others.has(k) || x < -half || x >= half || y < -half || y >= half || !allowed(x, y)) continue;
+      if (paths.has(k) || others.has(k) || !allowed(x, y)) continue;
       paths.set(k, [...paths.get(key(cur.x, cur.y)), { x, y }]);
       queue.push({ x, y });
     }
@@ -832,9 +856,8 @@ export function moveOptions(s, tile) {
   if (!tile || tile.owner === 'bot' || !inPlayerTerritory(s, tile.x, tile.y) || tile.type === 'banditen' || hasTileProtection(tile) || isBanditAdjacent(s, tile) || s.tiles[key(tile.x, tile.y)] !== tile) return { moves: [], swaps: [] };
   const all = new Set(Object.keys(s.tiles));
   all.delete(key(tile.x, tile.y));
-  const half = s.size / 2;
   const step = moveStepCost(tile);
-  const paths = freePaths(all, tile, half, (x, y) => inPlayerTerritory(s, x, y));
+  const paths = freePaths(all, tile, (x, y) => inPlayerTerritory(s, x, y));
   const moves = [];
   for (const [cell, path] of paths) {
     const [x, y] = cell.split(',').map(Number);

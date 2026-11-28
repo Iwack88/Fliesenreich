@@ -1,18 +1,66 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addTile, drawCard, inPlayerTerritory, moveOptions, moveTile, newState, placeHand, productionRates, useJoker } from '../src/logic.js';
+import { addTile, drawCard, expandWorld, inPlayerTerritory, migrateState, moveOptions, moveTile, newState, placeHand, planBandits, productionRates, useJoker, worldOrigin } from '../src/logic.js';
 
 test('new world has separate 8×8 territories on a 64×64 map', () => {
   const s = newState();
   assert.equal(s.size, 64);
   assert.equal(s.influenceSize, 8);
   assert.equal(s.bot.size, 8);
+  assert.deepEqual(worldOrigin(s), { x: -4, y: -4 });
+  assert.equal(s.bot.x + s.bot.size / 2, worldOrigin(s).x + s.size);
+  assert.equal(s.bot.y + s.bot.size / 2, worldOrigin(s).y + s.size);
   assert.ok(inPlayerTerritory(s, -4, -4));
   assert.ok(inPlayerTerritory(s, 3, 3));
   assert.equal(inPlayerTerritory(s, 4, 0), false);
   assert.equal(inPlayerTerritory(s, s.bot.x, s.bot.y), false);
   assert.equal(productionRates(s).gold, 1);
   assert.equal(productionRates(s).werkzeug, 1);
+});
+
+test('expansion grows from the corner and preserves the original territory', () => {
+  const s = newState();
+  const initial = structuredClone(s.tiles);
+  s.gold = 300;
+  s.research.completed = true;
+  assert.equal(expandWorld(s), true);
+  assert.ok(inPlayerTerritory(s, -4, -4));
+  assert.ok(inPlayerTerritory(s, 11, 11));
+  assert.equal(inPlayerTerritory(s, 12, 0), false);
+  assert.equal(expandWorld(s), true);
+  assert.ok(inPlayerTerritory(s, 27, 27));
+  assert.equal(inPlayerTerritory(s, 28, 27), false);
+  assert.equal(inPlayerTerritory(s, -5, 0), false);
+  for (const [position, tile] of Object.entries(initial)) assert.deepEqual(s.tiles[position], tile);
+  assert.ok(Object.values(s.tiles).filter(tile => tile.owner !== 'bot').every(tile => inPlayerTerritory(s, tile.x, tile.y)));
+});
+
+test('existing centered saves remain unchanged and retain centered expansion', () => {
+  const s = newState();
+  delete s.playerOrigin;
+  delete s.tiles['56,56'];
+  s.bot = { x: 24, y: 24, size: 8 };
+  addTile(s, 'rathaus', 24, 24).owner = 'bot';
+  const before = structuredClone(s.tiles);
+  migrateState(s);
+  assert.deepEqual(s.tiles, before);
+  assert.deepEqual(worldOrigin(s), { x: -32, y: -32 });
+  s.gold = 300;
+  assert.equal(expandWorld(s), true);
+  assert.ok(inPlayerTerritory(s, -8, -8));
+  assert.ok(inPlayerTerritory(s, 7, 7));
+  assert.equal(inPlayerTerritory(s, 8, 0), false);
+});
+
+test('bandit targets respect the new world edge', () => {
+  const s = newState();
+  s.tiles = {};
+  const camp = addTile(s, 'banditen', -4, -4);
+  for (let i = 0; i < 20; i++) {
+    camp.target = { x: -5, y: -4 };
+    planBandits(s);
+    assert.ok(camp.target.x >= -4 && camp.target.y >= -4);
+  }
 });
 
 test('card placement and movement cannot cross the player boundary', () => {

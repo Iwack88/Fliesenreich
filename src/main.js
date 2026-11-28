@@ -1,5 +1,5 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, START_SIZE, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=40';
-import { newState, migrateState, tileAt, inPlayerTerritory, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, expandWorld, startResearch, openPack, packChances, cardCount, shuffleDeck, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, updateProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=48';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, START_SIZE, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=41';
+import { newState, migrateState, tileAt, worldOrigin, inPlayerTerritory, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, expandWorld, startResearch, openPack, packChances, cardCount, shuffleDeck, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, updateProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=49';
 
 const SAVE_KEY = 'fliesenreich-save-v9';
 const TILE = 96;
@@ -16,7 +16,9 @@ let state = loadedState || newState();
 if (loadedState && migrateState(state)) save();
 if (updateProduction(state)) save();
 function initialCamera() {
-  return { x: 0, y: 0, zoom: Math.max(0.4, Math.min(1, (innerHeight - 130) / (START_SIZE * TILE), (innerWidth - 40) / (START_SIZE * TILE))) };
+  const x = state.playerOrigin ? (state.playerOrigin.x + START_SIZE / 2) * TILE : 0;
+  const y = state.playerOrigin ? (state.playerOrigin.y + START_SIZE / 2) * TILE : 0;
+  return { x, y, zoom: Math.max(0.4, Math.min(1, (innerHeight - 130) / (START_SIZE * TILE), (innerWidth - 40) / (START_SIZE * TILE))) };
 }
 let cam = initialCamera();
 let selected = null;   // angetipptes Tile (nur Info)
@@ -1932,20 +1934,20 @@ function drawMovePath(points, swap) {
   ctx.lineJoin = 'miter';
 }
 
-function drawGrid(half) {
+function drawGrid(origin) {
   ctx.strokeStyle = 'rgba(255,255,255,.25)';
   ctx.lineWidth = 1;
-  for (let i = -half; i <= half; i++) {
+  for (let i = 0; i <= state.size; i++) {
     ctx.beginPath();
-    ctx.moveTo(i * TILE, -half * TILE);
-    ctx.lineTo(i * TILE, half * TILE);
-    ctx.moveTo(-half * TILE, i * TILE);
-    ctx.lineTo(half * TILE, i * TILE);
+    ctx.moveTo((origin.x + i) * TILE, origin.y * TILE);
+    ctx.lineTo((origin.x + i) * TILE, (origin.y + state.size) * TILE);
+    ctx.moveTo(origin.x * TILE, (origin.y + i) * TILE);
+    ctx.lineTo((origin.x + state.size) * TILE, (origin.y + i) * TILE);
     ctx.stroke();
   }
   ctx.strokeStyle = '#fff';
   ctx.lineWidth = 4;
-  ctx.strokeRect(-half * TILE, -half * TILE, state.size * TILE, state.size * TILE);
+  ctx.strokeRect(origin.x * TILE, origin.y * TILE, state.size * TILE, state.size * TILE);
 }
 
 const CLUSTER_COLORS = { korn: '#ffdf31', holz: '#48e477', gold: '#c87aff', werkzeug: '#ff944d', forschung: '#53d9ff', eisen: '#d2d7e0' };
@@ -2006,10 +2008,10 @@ function draw() {
   ctx.scale(cam.zoom, cam.zoom);
   ctx.translate(-cam.x, -cam.y);
 
-  const half = state.size / 2;
+  const origin = worldOrigin(state);
   ctx.fillStyle = 'rgba(37, 91, 47, .12)';
-  ctx.fillRect(-half * TILE, -half * TILE, state.size * TILE, state.size * TILE);
-  if (moveMode || TILES[state.hand]) drawGrid(half);
+  ctx.fillRect(origin.x * TILE, origin.y * TILE, state.size * TILE, state.size * TILE);
+  if (moveMode || TILES[state.hand]) drawGrid(origin);
 
   const tiles = Object.values(state.tiles);
   const townHallCount = tiles.filter(t => t.type === 'rathaus' && t.owner !== 'bot').length;
@@ -2062,7 +2064,7 @@ function draw() {
   }
 
   if (state.hand === 'joker_schutz') {
-    for (let x = -half; x < half; x++) for (let y = -half; y < half; y++) {
+    for (let x = origin.x; x < origin.x + state.size; x++) for (let y = origin.y; y < origin.y + state.size; y++) {
       if (!inPlayerTerritory(state, x, y) || tileAt(state, x, y) || state.protectedFields[`${x},${y}`]) continue;
       ctx.fillStyle = 'rgba(177,115,230,.22)';
       ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
@@ -2077,10 +2079,10 @@ function draw() {
     selected?.type === 'wachturm' && !state.hand ? [selected] : [];
   for (const guard of visibleGuards) {
     const radius = guardRadius(guard);
-    const minX = Math.max(-half, guard.x - radius);
-    const minY = Math.max(-half, guard.y - radius);
-    const maxX = Math.min(half - 1, guard.x + radius);
-    const maxY = Math.min(half - 1, guard.y + radius);
+    const minX = Math.max(origin.x, guard.x - radius);
+    const minY = Math.max(origin.y, guard.y - radius);
+    const maxX = Math.min(origin.x + state.size - 1, guard.x + radius);
+    const maxY = Math.min(origin.y + state.size - 1, guard.y + radius);
     ctx.fillStyle = isActiveGuard(guard) ? 'rgba(80, 175, 255, .18)' : 'rgba(255, 190, 80, .18)';
     ctx.fillRect(minX * TILE, minY * TILE, (maxX - minX + 1) * TILE, (maxY - minY + 1) * TILE);
     ctx.strokeStyle = isActiveGuard(guard) ? '#63c7ff' : '#ffc45e';
@@ -2241,11 +2243,13 @@ function draw() {
       }
     }
   }
-  if (showGrid && !moveMode && !TILES[state.hand]) drawGrid(half);
+  if (showGrid && !moveMode && !TILES[state.hand]) drawGrid(origin);
   ctx.save();
   ctx.lineWidth = Math.max(4, 3 / cam.zoom);
   ctx.strokeStyle = '#52c9ff';
-  ctx.strokeRect(-state.influenceSize * TILE / 2, -state.influenceSize * TILE / 2, state.influenceSize * TILE, state.influenceSize * TILE);
+  const playerX = state.playerOrigin?.x ?? -state.influenceSize / 2;
+  const playerY = state.playerOrigin?.y ?? -state.influenceSize / 2;
+  ctx.strokeRect(playerX * TILE, playerY * TILE, state.influenceSize * TILE, state.influenceSize * TILE);
   ctx.strokeStyle = '#ff7777';
   ctx.strokeRect((state.bot.x - state.bot.size / 2) * TILE, (state.bot.y - state.bot.size / 2) * TILE, state.bot.size * TILE, state.bot.size * TILE);
   ctx.restore();

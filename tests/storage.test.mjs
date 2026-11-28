@@ -61,6 +61,7 @@ test('bandit attacks and bandit cards trim destroyed storage immediately', () =>
   assert.deepEqual(spreadBandits(s)[0].losses, { holz: 45 });
   assert.equal(s.resources.holz, 100);
   s.size = 2;
+  delete s.playerOrigin;
   s.tiles = {};
   addTile(s, 'kornlager', -1, -1);
   for (const [x, y] of [[0, -1], [-1, 0], [0, 0]]) addTile(s, 'banditen', x, y);
