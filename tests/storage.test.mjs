@@ -17,7 +17,7 @@ test('storage buildings add 50 only to their own resource and production respect
   addTile(s, 'windmuehle', 1, 2);
   addTile(s, 'haus', 2, 2);
   addTile(s, 'haus', 3, 2);
-  assert.deepEqual(storageCapacity(s), { gold: 350, holz: 150, korn: 150, werkzeug: 100 });
+  assert.deepEqual(storageCapacity(s), { gold: 350, holz: 150, korn: 150, werkzeug: 100, eisen: 100, waffen: 100 });
   updateProduction(s, 100000);
   assert.equal(s.resources.holz, 150);
   assert.equal(s.resources.korn, 150);
@@ -40,7 +40,7 @@ test('storage loss by delete and transform immediately discards only excess of a
   t.mock.method(Math, 'random', () => (pool.indexOf('goldlager') + 0.5) / pool.length);
   s.hand = 'joker_verwandeln';
   assert.deepEqual(useJoker(s, 1, 0).losses, { korn: 45 });
-  assert.deepEqual(storageCapacity(s), { gold: 400, holz: 100, korn: 100, werkzeug: 100 });
+  assert.deepEqual(storageCapacity(s), { gold: 400, holz: 100, korn: 100, werkzeug: 100, eisen: 100, waffen: 100 });
   assert.equal(s.gold, 345);
   s.hand = 'joker_loeschen';
   assert.deepEqual(useJoker(s, 2, 0).losses, {});

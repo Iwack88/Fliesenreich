@@ -1,4 +1,4 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_WEIGHTS, PLACEMENT_SHARE, START_LAND_TILES, EXPANSION_LAND_TILES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, UNDELETABLE_CARDS, START_SIZE, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, MAX_CRAFT_JOBS } from './config.js?v=38';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_WEIGHTS, PLACEMENT_SHARE, START_LAND_TILES, EXPANSION_LAND_TILES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, UNDELETABLE_CARDS, START_SIZE, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, MAX_CRAFT_JOBS } from './config.js?v=39';
 
 const key = (x, y) => `${x},${y}`;
 export const DIRS4 = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -180,6 +180,9 @@ export function migrateState(s, now = Date.now()) {
   if (s.resources.forschung == null) {
     s.resources.forschung = 0;
     changed = true;
+  }
+  for (const id of ['eisen', 'waffen']) {
+    if (s.resources[id] == null) { s.resources[id] = 0; changed = true; }
   }
   if (!s.research) {
     s.research = { completed: false, endsAt: null };
@@ -454,8 +457,8 @@ export function isProtected(s, x, y) {
 }
 
 export function fortifyTile(s, tile) {
-  if (!tile || tile.type === 'banditen' || tileAt(s, tile.x, tile.y) !== tile || hasTileProtection(tile) || !(s.gold >= FORTIFY_COST)) return false;
-  s.gold -= FORTIFY_COST;
+  if (!tile || tile.type === 'banditen' || tileAt(s, tile.x, tile.y) !== tile || hasTileProtection(tile) || !(s.resources?.waffen >= FORTIFY_COST)) return false;
+  s.resources.waffen -= FORTIFY_COST;
   tile.fortified = true;
   planBandits(s);
   return true;
@@ -640,8 +643,8 @@ function suppliersOf(s, tile, chain) {
 }
 
 export function tileProduction(s, tile) {
-  const base = { holz: 0, korn: 0, gold: 0, werkzeug: 0, forschung: 0 };
-  const bonus = { holz: 0, korn: 0, gold: 0, werkzeug: 0, forschung: 0 };
+  const base = { holz: 0, korn: 0, gold: 0, werkzeug: 0, forschung: 0, eisen: 0, waffen: 0 };
+  const bonus = { holz: 0, korn: 0, gold: 0, werkzeug: 0, forschung: 0, eisen: 0, waffen: 0 };
   const chain = SUPPLY_CHAINS[tile.type];
   if (chain) {
     const suppliers = suppliersOf(s, tile, chain);
@@ -661,6 +664,7 @@ export function tileProduction(s, tile) {
     base.werkzeug = TOWN_HALL_OUTPUT.werkzeug;
     return { base, bonus };
   }
+  if (tile.type === 'waffenschmiede') base.waffen = tileStrength(tile);
   return { base, bonus };
 }
 
@@ -700,7 +704,7 @@ export function productionClusters(s) {
 }
 
 export function productionRates(s) {
-  const rates = { holz: 0, korn: 0, gold: 0, werkzeug: 0, forschung: 0 };
+  const rates = { holz: 0, korn: 0, gold: 0, werkzeug: 0, forschung: 0, eisen: 0, waffen: 0 };
   for (const tile of Object.values(s.tiles)) {
     const { base, bonus } = tileProduction(s, tile);
     rates.holz += base.holz + bonus.holz;
@@ -708,6 +712,8 @@ export function productionRates(s) {
     rates.werkzeug += base.werkzeug + bonus.werkzeug;
     rates.forschung += base.forschung + bonus.forschung;
     rates.gold += base.gold + bonus.gold;
+    rates.eisen += base.eisen + bonus.eisen;
+    rates.waffen += base.waffen + bonus.waffen;
   }
   return rates;
 }
@@ -745,6 +751,25 @@ export function updateProduction(s, now = Date.now()) {
     const rates = productionRates(s);
     const caps = storageCapacity(s);
     for (const id of ['holz', 'korn', 'werkzeug']) s.resources[id] = Math.max(s.resources[id], Math.min(caps[id], s.resources[id] + rates[id] * ticks));
+    if (rates.eisen || rates.waffen) {
+      let iron = s.resources.eisen ?? 0, weapons = s.resources.waffen ?? 0;
+      let remaining = ticks;
+      while (remaining > 0) {
+        const nextIron = Math.max(iron, Math.min(caps.eisen, iron + rates.eisen));
+        const made = Math.min(rates.waffen, Math.floor(nextIron / WEAPON_IRON_COST), Math.max(0, caps.waffen - weapons));
+        const afterIron = nextIron - made * WEAPON_IRON_COST;
+        weapons += made;
+        remaining--;
+        if (afterIron === iron && made === 0) break;
+        iron = afterIron;
+        if (weapons >= caps.waffen || !rates.waffen) {
+          iron = Math.max(iron, Math.min(caps.eisen, iron + rates.eisen * remaining));
+          break;
+        }
+      }
+      s.resources.eisen = iron;
+      s.resources.waffen = weapons;
+    }
     s.resources.forschung = (s.resources.forschung ?? 0) + rates.forschung * ticks;
     s.gold = Math.max(s.gold, Math.min(caps.gold, s.gold + rates.gold * ticks));
     s.productionAt += ticks * PRODUCTION_INTERVAL;

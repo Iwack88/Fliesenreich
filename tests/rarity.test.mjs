@@ -80,7 +80,7 @@ test('production and pair buffs use rarity without extending adjacency or double
   assert.equal(tileProduction(s, tavern).base.gold, 8);
   assert.equal(tileProduction(s, tavern).bonus.gold, 5);
   assert.equal(tileProduction(s, house).bonus.gold, 0);
-  assert.deepEqual(productionRates(s), { holz: 0, korn: 20, gold: 13, werkzeug: 0, forschung: 0 });
+  assert.deepEqual(productionRates(s), { holz: 0, korn: 20, gold: 13, werkzeug: 0, forschung: 0, eisen: 0, waffen: 0 });
 });
 
 test('rarity strengthens storage, workshops and forges but does not extend guard range', () => {

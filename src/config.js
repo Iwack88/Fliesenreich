@@ -3,7 +3,8 @@
 
 export const START_GOLD = 100;
 export const DELETE_CARD_REWARD = 10; // Gold fürs Löschen der nächsten Karte
-export const FORTIFY_COST = 50;
+export const FORTIFY_COST = 1;
+export const WEAPON_IRON_COST = 5;
 export const UNDELETABLE_CARDS = ['banditen', 'banditen_niete', 'berge', 'gras', 'wasser', 'erde', 'rathaus'];
 export const SHUFFLE_COST = 5; // Gold pro Shuffle
 export const START_SIZE = 8;
@@ -29,7 +30,7 @@ export const PLACEMENT_SHARE = { common: 0.1, uncommon: 0.2, rare: 0.35, epic: 0
 // Start-Deck (Karten pro Typ, wird beim ersten Start gemischt).
 export const START_DECK = { gras: 1, erde: 1, wasser: 1, berge: 1, wald: 2, feld: 2, holzfaeller: 1, windmuehle: 1, lagerhalle: 1, joker_loeschen: 1, joker_verwandeln: 1 };
 
-export const BASE_CAPACITY = { gold: 300, holz: 100, korn: 100, werkzeug: 100 };
+export const BASE_CAPACITY = { gold: 300, holz: 100, korn: 100, werkzeug: 100, eisen: 100, waffen: 100 };
 export const MAX_CRAFT_JOBS = 30; // gleichzeitig laufende Aufträge
 export const RESOURCE_CHAINS = {
   holz: ['wald', 'holzfaeller', 'lagerhalle'],
@@ -37,9 +38,11 @@ export const RESOURCE_CHAINS = {
   gold: ['haus', 'taverne', 'goldlager'],
   werkzeug: ['werkzeugschmiede', 'workshop'],
   forschung: ['haus', 'schule'],
+  eisen: ['eisenmine', 'eisenschmelze'],
+  waffen: ['eisenmine', 'eisenschmelze', 'waffenschmiede'],
 };
 export const STORAGE_BONUS = 50;
-export const START_RESOURCES = { holz: 8, korn: 8, werkzeug: 30, forschung: 0 };
+export const START_RESOURCES = { holz: 8, korn: 8, werkzeug: 30, forschung: 0, eisen: 0, waffen: 0 };
 export const PRODUCTION_INTERVAL = 10000;
 export const BANDIT_INTERVAL = 10 * 60 * 1000;
 export const BANDIT_CHARGES = 3;
@@ -63,6 +66,7 @@ export const SUPPLY_CHAINS = {
   windmuehle: { supplier: 'feld', resource: 'korn' },
   workshop: { supplier: 'werkzeugschmiede', resource: 'werkzeug' },
   schule: { supplier: 'haus', resource: 'forschung', required: 1, emergencyRate: 0 },
+  eisenschmelze: { supplier: 'eisenmine', resource: 'eisen', emergencyRate: 0 },
 };
 export const MIN_SUPPLIERS = 2;
 export const SUPPLIER_OUTPUT = 2;
@@ -83,7 +87,7 @@ export const PACKS = {
   basis: {
     name: 'Entdecker-Pack', cost: { werkzeug: 50, holz: 55, korn: 45 }, duration: 8 * 60000,
     extraChance: 0.4, hazardChance: 0.1,
-    weights: { holzfaeller: 18, windmuehle: 18, wald: 8, feld: 8, werkzeugschmiede: 8, workshop: 7, lagerhalle: 7, kornlager: 7, taverne: 5, joker_loeschen: 4, joker_verwandeln: 4, joker_schutz: 2, joker_freizug: 4, ...LAND_WEIGHTS },
+    weights: { holzfaeller: 18, windmuehle: 18, wald: 8, feld: 8, werkzeugschmiede: 8, workshop: 7, eisenmine: 10, eisenschmelze: 7, waffenschmiede: 7, lagerhalle: 7, kornlager: 7, taverne: 5, joker_loeschen: 4, joker_verwandeln: 4, joker_schutz: 2, joker_freizug: 4, ...LAND_WEIGHTS },
   },
   humancity: {
     name: 'HumanCity-Pack', cost: { werkzeug: 70, holz: 75, korn: 55 }, duration: 12 * 60000,
@@ -125,6 +129,9 @@ export const TILES = {
   kornlager:    { name: 'Kornlager',   color: '#bda95c', icon: '🌾', rarity: 'common', shopTier: 'uncommon', category: 'industrie', storage: 'korn' },
   goldlager:    { name: 'Goldlager',   color: '#c69b39', icon: '🪙', rarity: 'common', shopTier: 'uncommon', category: 'industrie', storage: 'gold' },
   werkzeugschmiede: { name: 'Werkzeugschmiede', color: '#896960', icon: '⚒️', rarity: 'common', shopTier: 'uncommon', category: 'industrie' },
+  eisenmine: { name: 'Eisenmine', color: '#777d80', icon: '⛏️', rarity: 'common', category: 'industrie' },
+  eisenschmelze: { name: 'Eisenschmelze', color: '#9b6653', icon: '🔥', rarity: 'common', shopTier: 'uncommon', category: 'industrie' },
+  waffenschmiede: { name: 'Waffenschmiede', color: '#6e7487', icon: '⚔️', rarity: 'common', shopTier: 'uncommon', category: 'industrie' },
   wachturm:     { name: 'Wachturm',    color: '#a4b7c8', icon: '🗼', rarity: 'common', shopTier: 'uncommon', category: 'verteidigung' },
   banditen:     { name: 'Banditencamp', color: '#713d44', icon: '🏴', rarity: 'common', category: 'gefahr' },
 };

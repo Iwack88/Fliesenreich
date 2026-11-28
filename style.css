@@ -92,6 +92,8 @@ button:disabled { background: #555; color: #999; }
   #panel-info .preview-buffs { display: block; margin-top: 3px; font-size: 11px; }
 }
 @media (max-width: 500px) {
+  #res { flex-wrap: wrap; white-space: normal; }
+  #res .hud-resource, #r-banditen { white-space: nowrap; }
   #tool-actions { gap: 2px; }
   #tool-actions button { width: 31px; }
 }

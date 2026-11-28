@@ -1,5 +1,5 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, START_SIZE, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=38';
-import { newState, migrateState, tileAt, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, expandWorld, startResearch, openPack, packChances, cardCount, shuffleDeck, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, updateProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=46';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, START_SIZE, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=39';
+import { newState, migrateState, tileAt, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, expandWorld, startResearch, openPack, packChances, cardCount, shuffleDeck, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, updateProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=47';
 
 const SAVE_KEY = 'fliesenreich-save-v8';
 const TILE = 96;
@@ -56,7 +56,7 @@ for (const id of Object.keys(TILES)) {
 
 async function loadTileArt() {
   try {
-    const response = await fetch('assets/card-art.svg?v=8');
+    const response = await fetch('assets/card-art.svg?v=9');
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const doc = new DOMParser().parseFromString(await response.text(), 'image/svg+xml');
     if (doc.querySelector('parsererror')) throw new Error('Ungültige SVG-Grafik');
@@ -433,7 +433,8 @@ function displayPartners(tile) {
     }
     return partners;
   }
-  const otherType = tile.type === 'workshop' ? 'werkzeugschmiede' : tile.type === 'werkzeugschmiede' ? 'workshop' : null;
+  const otherType = tile.type === 'workshop' ? 'werkzeugschmiede' : tile.type === 'werkzeugschmiede' ? 'workshop' :
+    tile.type === 'eisenschmelze' ? 'eisenmine' : tile.type === 'eisenmine' ? 'eisenschmelze' : null;
   if (!otherType) return partnersOf(state, tile);
   const neighbors = [];
   for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
@@ -469,7 +470,7 @@ function previewBuffs() {
   const simulation = previewSimulation();
   if (!simulation) return [];
   const { sim, copies } = simulation;
-  const resources = { holz: '🪵', korn: '🌾', gold: '🪙', werkzeug: '🔨', forschung: '🔬' };
+  const resources = { holz: '🪵', korn: '🌾', gold: '🪙', werkzeug: '🔨', forschung: '🔬', eisen: '⛓️', waffen: '⚔️' };
   const total = production => Object.fromEntries(Object.keys(resources).map(id => [id, production.base[id] + production.bonus[id]]));
   const buffs = [];
   for (const tile of Object.values(state.tiles)) {
@@ -486,7 +487,7 @@ function previewBuffs() {
     }
     if (!parts.length) continue;
     const note = now.supply?.active && !before.supply?.active ? ' (aktiviert)' :
-      before.supply?.active && !now.supply?.active ? (tile.type === 'schule' ? ' (inaktiv)' : ' (Notbetrieb)') : '';
+      before.supply?.active && !now.supply?.active ? ((SUPPLY_CHAINS[tile.type]?.emergencyRate ?? EMERGENCY_RATE) === 0 ? ' (inaktiv)' : ' (Notbetrieb)') : '';
     buffs.push({ tile: after, name: TILES[tile.type].name, moved: copies.has(tile), gain: gain >= 0, text: parts.join(', ') + note });
   }
   previewBuffCache = buffs;
@@ -563,7 +564,7 @@ function updateTilePopup() {
   }
   if (selected.type !== 'banditen') {
     if (hasTileProtection(selected)) html += '<div>🛡️ Geschützt · Verschieben und Tauschen gesperrt.</div>';
-    else html += `<button id="tile-fortify" class="tile-fortify" ${state.gold < FORTIFY_COST ? 'disabled' : ''}>🛡️ Verstärken · ${FORTIFY_COST} ${GOLD_ICON}</button><div>Verstärkung macht dieses Tile dauerhaft unbeweglich.</div>`;
+    else html += `<button id="tile-fortify" class="tile-fortify" ${state.resources.waffen < FORTIFY_COST ? 'disabled' : ''}>🛡️ Verstärken · ${FORTIFY_COST} ⚔️</button><div>Verstärkung macht dieses Tile dauerhaft unbeweglich.</div>`;
   }
   if (selected.type === 'wachturm') {
     html += isActiveGuard(selected)
@@ -585,12 +586,15 @@ function updateTilePopup() {
     kornlager: `Erhöht das Kornlager um ${STORAGE_BONUS * tileStrength(selected)}.`,
     goldlager: `Erhöht das Goldlager um ${STORAGE_BONUS * tileStrength(selected)}.`,
     werkzeugschmiede: 'Produziert allein nichts. Versorgt benachbarte Workshops; höhere Seltenheit erhöht deren Ertrag.',
+    eisenmine: 'Produziert allein nichts. Versorgt angrenzende Eisenschmelzen.',
+    eisenschmelze: 'Erzeugt Eisen mit mindestens zwei angrenzenden Eisenminen, auch diagonal.',
+    waffenschmiede: 'Verarbeitet pro Tick bis zu ihrer Seltenheitsstufe Waffen; jede Waffe kostet 5 Eisen aus dem Lager.',
     wachturm: 'Verstärkt direkt angrenzende Tiles, auch diagonal. Freie Felder sind nicht geschützt.',
     banditen: 'Verbraucht bei jedem Banditen-Tick eine Aufladung und verschwindet nach der letzten. Angrenzende Tiles können nicht verschoben oder getauscht werden.',
   };
   html += `<div>${descriptions[selected.type] || 'Keine Produktion.'}</div>`;
   const { base, bonus, supply } = tileProduction(state, selected);
-  const resourceNames = { holz: '🪵 Holz', korn: '🌾 Korn', gold: '🪙 Gold', werkzeug: '🔨 Werkzeuge', forschung: '🔬 Forschungspunkte' };
+  const resourceNames = { holz: '🪵 Holz', korn: '🌾 Korn', gold: '🪙 Gold', werkzeug: '🔨 Werkzeuge', forschung: '🔬 Forschungspunkte', eisen: '⛓️ Eisen', waffen: '⚔️ Waffen' };
   if (supply) {
     const supplierName = TILES[supply.supplier].name;
     html += supply.active
@@ -599,10 +603,10 @@ function updateTilePopup() {
         ? `<div>⚠️ Inaktiv: <b>${supply.count}/${supply.required} ${supplierName}-Nachbarn</b></div>`
         : `<div>⚠️ Notbetrieb: <b>${supply.count}/${supply.required} ${supplierName}-Nachbarn</b> · ${EMERGENCY_RATE * 100} % Leistung</div>`;
   }
-  for (const id of ['holz', 'korn', 'gold', 'werkzeug', 'forschung']) {
+  for (const id of ['holz', 'korn', 'gold', 'werkzeug', 'forschung', 'eisen', 'waffen']) {
     if (!base[id] && !bonus[id]) continue;
     const label = supply ? (supply.active ? `${base[id]} aus Nachbarn + ${bonus[id]} Seltenheit der Nachbarn` : 'Notbetrieb') : `${base[id]} Basis + ${bonus[id]} Nachbarschaftsbonus`;
-    html += `<div>Aktueller Ertrag: <b>${fmt(base[id] + bonus[id])} ${resourceNames[id]} / 10 Sek.</b><br><span class="dim">${label}</span></div>`;
+    html += `<div>${id === 'waffen' ? 'Maximale Produktion' : 'Aktueller Ertrag'}: <b>${fmt(base[id] + bonus[id])} ${resourceNames[id]} / 10 Sek.</b><br><span class="dim">${id === 'waffen' ? 'Benötigt 5 Eisen je Waffe und freien Lagerplatz' : label}</span></div>`;
   }
   if ((selected.type === 'haus' || selected.type === 'taverne') && !base.gold && !bonus.gold) {
     html += '<div>Aktueller Ertrag: <b>0 Gold / 10 Sek.</b></div>';
@@ -643,7 +647,7 @@ function updateTilePopup() {
     }
     save();
     refreshTargets();
-    toast(`${TILES[tile.type].name} dauerhaft verstärkt · −${FORTIFY_COST} ${GOLD_ICON}`);
+    toast(`${TILES[tile.type].name} dauerhaft verstärkt · −${FORTIFY_COST} ⚔️`);
   };
   if ($('guard-activate')) $('guard-activate').onclick = () => {
     const tile = selected;
@@ -669,7 +673,7 @@ function chip(id) {
 function cardArt(id) {
   const card = CARDS[id];
   const theme = JOKERS[id] ? 'joker' : HAZARDS[id] ? 'gefahr' : card.category;
-  return `<span class="card-art ${theme}" aria-hidden="true"><svg viewBox="0 0 100 100"><use href="assets/card-art.svg?v=8#${id}"></use></svg></span>`;
+  return `<span class="card-art ${theme}" aria-hidden="true"><svg viewBox="0 0 100 100"><use href="assets/card-art.svg?v=9#${id}"></use></svg></span>`;
 }
 function renderQueue() {
   const heldTile = TILES[state.hand] && state.hand !== 'banditen';
@@ -689,11 +693,13 @@ function renderQueue() {
 
 function updateHud() {
   const caps = storageCapacity(state);
-  if ($('tile-fortify')) $('tile-fortify').disabled = state.gold < FORTIFY_COST;
+  if ($('tile-fortify')) $('tile-fortify').disabled = state.resources.waffen < FORTIFY_COST;
   $('r-gold').textContent = `${state.gold}/${caps.gold}`;
   $('r-holz').textContent = `${state.resources.holz}/${caps.holz}`;
   $('r-korn').textContent = `${state.resources.korn}/${caps.korn}`;
   $('r-werkzeug').textContent = `${Math.floor(state.resources.werkzeug)}/${caps.werkzeug}`;
+  $('r-eisen').textContent = `${state.resources.eisen}/${caps.eisen}`;
+  $('r-waffen').textContent = `${state.resources.waffen}/${caps.waffen}`;
   $('r-forschung').textContent = fmt(state.resources.forschung);
   $('r-banditen').textContent = formatTime(BANDIT_INTERVAL - state.banditElapsed);
   const readyPacks = Object.values(state.packs).reduce((sum, count) => sum + count, 0);
@@ -927,6 +933,8 @@ const WAREHOUSE_RESOURCES = [
   { id: 'holz', name: 'Holz', icon: '🪵' },
   { id: 'korn', name: 'Korn', icon: '🌾' },
   { id: 'werkzeug', name: 'Werkzeuge', icon: '🔨' },
+  { id: 'eisen', name: 'Eisen', icon: '⛓️' },
+  { id: 'waffen', name: 'Waffen', icon: '⚔️' },
   { id: 'forschung', name: 'Forschungspunkte', icon: '🔬' },
 ];
 
@@ -1041,7 +1049,13 @@ function updateWarehouse() {
   }
   const { id, name, icon } = warehouseResource;
   const rate = productionRates(state)[id];
-  detail.innerHTML = `<b>${icon} ${name}: +${fmt(rate)} pro Tick</b><div class="pack-chances">Ein Tick dauert ${PRODUCTION_INTERVAL / 1000} Sekunden. Gesamtertrag aller Tiles inklusive Nachbarschaftsboni; Goldpaare zählen nur einmal.</div>`;
+  if (id === 'eisen' || id === 'waffen') {
+    detail.innerHTML = id === 'eisen'
+      ? `<b>⛓️ Eisen: bis zu +${fmt(rate)} pro Tick</b><div class="pack-chances">Waffenschmieden verbrauchen 5 Eisen je Waffe. Neues Eisen wird vor der Waffenproduktion eingelagert. Lagerlimit: ${caps.eisen}.</div>`
+      : `<b>⚔️ Waffen: bis zu ${fmt(rate)} pro Tick</b><div class="pack-chances">Jede Waffe kostet 5 Eisen; die tatsächliche Produktion hängt vom Eisen und freiem Lagerplatz ab. Lagerlimit: ${caps.waffen}.</div>`;
+    return;
+  }
+  detail.innerHTML = `<b>${icon} ${name}: +${fmt(rate)} pro Tick</b><div class="pack-chances">Ein Tick dauert ${PRODUCTION_INTERVAL / 1000} Sekunden. Gesamtertrag aller Tiles inklusive Nachbarschaftsboni.</div>`;
   const stock = id === 'gold' ? state.gold : state.resources[id];
   if (id === 'forschung') {
     detail.innerHTML += '<div class="pack-chances">Forschungspunkte haben kein Lagerlimit und werden im Forschungsmenü eingesetzt.</div>';
@@ -1534,6 +1548,9 @@ const CARD_DESCRIPTIONS = {
   kornlager: `Erhöht das Kornlimit um ${STORAGE_BONUS} je Seltenheitsstufe (Common ${STORAGE_BONUS} bis Epic ${STORAGE_BONUS * 4}), unabhängig von der Position. Wird es zerstört, verfällt Korn über dem neuen Limit.`,
   goldlager: `Erhöht das Goldlimit um ${STORAGE_BONUS} je Seltenheitsstufe (Common ${STORAGE_BONUS} bis Epic ${STORAGE_BONUS * 4}), unabhängig von der Position. Wird es zerstört, verfällt Gold über dem neuen Limit.`,
   werkzeugschmiede: 'Produziert allein nichts. Versorgt benachbarte Workshops, auch diagonal. Jede Seltenheitsstufe der Schmiede über Common bringt dem Workshop +1 Werkzeug pro 10 Sekunden.',
+  eisenmine: 'Versorgt benachbarte Eisenschmelzen, auch diagonal. Jede Seltenheitsstufe über Common bringt der Schmelze +1 Eisen pro Tick.',
+  eisenschmelze: 'Braucht mindestens zwei angrenzende Eisenminen. Produziert je Mine 2 Eisen × eigene Seltenheitsstufe pro Tick, plus Seltenheitsbonus der Minen. Ohne zwei Minen keine Produktion.',
+  waffenschmiede: 'Verarbeitet Eisen aus dem gemeinsamen Lager. Für 5 Eisen entsteht eine Waffe, bis zu einer Waffe je eigener Seltenheitsstufe pro Tick. Bei vollem Waffenlager wird kein Eisen verbraucht.',
   wachturm: 'Der Turm ist selbst geschützt und unbeweglich. Im Info-Panel kann kostenlos der Schutz für direkt angrenzende Tiles aktiviert werden, auch diagonal und unabhängig von der Seltenheit. Dabei werden Camps vertrieben. Verstärkte Tiles bleiben dauerhaft geschützt und unbeweglich, auch wenn der Turm entfernt wird.',
   joker_loeschen: 'Entfernt ein angetipptes Tile ohne Rückzahlung. Nicht möglich bei Banditencamps, dem letzten Tile oder dem letzten Rathaus. Kann ans Deckende gelegt werden.',
   joker_verwandeln: 'Verwandelt ein angetipptes Tile zufällig in einen anderen Tile-Typ außer Banditencamps. Die Seltenheit bleibt erhalten. Gleiche Einschränkungen wie beim Lösch-Joker.',
@@ -1918,7 +1935,7 @@ function drawGrid(half) {
   ctx.strokeRect(-half * TILE, -half * TILE, state.size * TILE, state.size * TILE);
 }
 
-const CLUSTER_COLORS = { korn: '#ffdf31', holz: '#48e477', gold: '#c87aff', werkzeug: '#ff944d', forschung: '#53d9ff' };
+const CLUSTER_COLORS = { korn: '#ffdf31', holz: '#48e477', gold: '#c87aff', werkzeug: '#ff944d', forschung: '#53d9ff', eisen: '#d2d7e0' };
 let clusterKey = '', clusterEdges = [];
 function drawProductionClusters(tiles) {
   const currentKey = tiles.map(tile => `${tile.id}:${tile.type}:${tile.x},${tile.y}`).join('|');

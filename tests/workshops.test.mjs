@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { MAX_CRAFT_JOBS, PACKS, START_RESOURCES } from '../src/config.js';
 import { addTile, newState, migrateState, tileProduction, productionClusters, productionRates, updateProduction, startPack, canStartPack, maxStartablePacks, craftDuration, openPack, canStartRecovery, startRecovery, storageCapacity, useJoker } from '../src/logic.js';
 
-const ZERO = { holz: 0, korn: 0, gold: 0, werkzeug: 0, forschung: 0 };
+const ZERO = { holz: 0, korn: 0, gold: 0, werkzeug: 0, forschung: 0, eisen: 0, waffen: 0 };
 
 test('active production clusters merge shared suppliers and include diagonal neighbors', () => {
   const s = { tiles: {}, nextId: 1 };
@@ -171,7 +171,7 @@ test('production uses adjacent suppliers, counts tavern gold once and caps resou
   addTile(s, 'haus', 0, 4);
   addTile(s, 'haus', 1, 4);
   addTile(s, 'taverne', 1, 5);
-  assert.deepEqual(productionRates(s), { holz: 1, korn: 1, gold: 4, werkzeug: 0, forschung: 0 });
+  assert.deepEqual(productionRates(s), { ...ZERO, holz: 1, korn: 1, gold: 4 });
   assert.equal(updateProduction(s, 30999), true);
   assert.deepEqual(s.resources, { holz: 100, korn: 2, werkzeug: 0, forschung: 0 });
   assert.equal(s.gold, 8);

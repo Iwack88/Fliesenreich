@@ -4,7 +4,7 @@ import { BANDIT_CHARGES, BANDIT_INTERVAL, FORTIFY_COST, GUARD_RADIUS, TILES } fr
 import { activateGuard, addTile, advanceBandits, drawCard, fortifyTile, hasTileProtection, isActiveGuard, isBanditAdjacent, isProtected, migrateState, moveOptions, moveTile, newState, placeHand, planBandits, spawnBandit, spreadBandits, swapTiles, undoMove, useJoker } from '../src/logic.js';
 
 function emptyWorld() {
-  return { size: 16, gold: 100, resources: { holz: 8, korn: 8 }, productionAt: 0, banditElapsed: 0, packs: {}, nextId: 1, tiles: {}, deck: [], hand: null };
+  return { size: 16, gold: 100, resources: { holz: 8, korn: 8, waffen: 10 }, productionAt: 0, banditElapsed: 0, packs: {}, nextId: 1, tiles: {}, deck: [], hand: null };
 }
 
 test('camps start with three charges, consume one each tick and expire after their final attack', () => {
@@ -122,19 +122,20 @@ test('town halls are protected without a tower in both new and old saves', () =>
   assert.equal(loaded.tiles['0,0'].type, 'rathaus');
 });
 
-test('fortification costs 50 gold once and immediately reroutes attacks', () => {
+test('fortification costs weapons, never gold, and immediately reroutes attacks', () => {
   const s = emptyWorld();
   const camp = addTile(s, 'banditen', 0, 0);
   const house = addTile(s, 'haus', 1, 0);
   camp.target = { x: 1, y: 0 };
-  s.gold = FORTIFY_COST - 1;
+  s.resources.waffen = FORTIFY_COST - 1;
   assert.equal(fortifyTile(s, house), false);
   assert.deepEqual(camp.target, { x: 1, y: 0 });
-  s.gold = FORTIFY_COST;
+  s.resources.waffen = FORTIFY_COST;
   assert.equal(fortifyTile(s, camp), false);
   assert.equal(fortifyTile(s, { ...house }), false);
   assert.equal(fortifyTile(s, house), true);
-  assert.equal(s.gold, 0);
+  assert.equal(s.resources.waffen, 0);
+  assert.equal(s.gold, 100);
   assert.notDeepEqual(camp.target, { x: 1, y: 0 });
   assert.equal(fortifyTile(s, house), false);
   assert.equal(isProtected(s, 1, 0, []), true);

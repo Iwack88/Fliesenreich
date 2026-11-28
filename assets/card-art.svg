@@ -159,6 +159,23 @@
     <path d="M32 77V54h15v23m9-23h13v12H56z" fill="#a87b54" stroke="#67594a" stroke-width="2.5"/>
     <path d="M37 20a20 20 0 0 1 32 2m-1-8 1 8 8-2" fill="none" stroke="#ad8b51" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
   </symbol>
+  <symbol id="eisenmine" viewBox="0 0 100 100">
+    <path d="M12 78 35 27l18 25 13-27 22 53z" fill="#858d8b" stroke="#525d59" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M32 78V63c0-11 8-20 18-20s18 9 18 20v15z" fill="#313a38" stroke="#675642" stroke-width="4"/>
+    <path d="M30 50h40M36 50v28m28-28v28" stroke="#a57c51" stroke-width="5"/>
+  </symbol>
+  <symbol id="eisenschmelze" viewBox="0 0 100 100">
+    <path d="M25 79V39l12-15h26l12 15v40z" fill="#9b7460" stroke="#674b40" stroke-width="3"/>
+    <path d="M36 78V58a14 14 0 0 1 28 0v20z" fill="#533b32"/>
+    <path d="M50 72c-9-8-4-15-1-20 1 6 6 6 6 12 3-2 4-5 4-7 4 9 0 15-9 15z" fill="#ffb146"/>
+    <path d="M40 24V14h20v10" fill="#78665b" stroke="#674b40" stroke-width="3"/>
+  </symbol>
+  <symbol id="waffenschmiede" viewBox="0 0 100 100">
+    <path d="M16 43 50 21l34 22v35H16z" fill="#a6886c" stroke="#624e42" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M12 43 50 17l38 26" fill="none" stroke="#624e42" stroke-width="5"/>
+    <path d="m41 35 21 21-4 4-21-21-2-8zM54 65l11-11m-2 9 5 5" fill="#d2d7e0" stroke="#4d4d4b" stroke-width="3" stroke-linecap="round"/>
+    <path d="M24 78V58h15v20" fill="#634d40"/>
+  </symbol>
   <symbol id="joker_quest" viewBox="0 0 100 100">
     <path d="M25 21h49v58H25c-5 0-8-4-8-9V30c0-5 3-9 8-9z" fill="#e1cfaa" stroke="#745437" stroke-width="3"/>
     <path d="M30 37l4 4 7-8m5 5h19M30 56l4 4 7-8m5 5h19" fill="none" stroke="#647b58" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
