@@ -103,6 +103,7 @@ test('new games start with 30 tools, tools are produced over time and capped by 
 
 test('crafting orders cost tools and resources, run in parallel and deliver packs offline', (t) => {
   const s = newState();
+  s.quest.id = 'forst';
   s.resources = { holz: 100, korn: 100, werkzeug: 100 };
   s.productionAt = 1000;
   assert.equal(PACKS.natur.cost.werkzeug, 30);

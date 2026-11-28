@@ -1,7 +1,7 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, START_SIZE, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=39';
-import { newState, migrateState, tileAt, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, expandWorld, startResearch, openPack, packChances, cardCount, shuffleDeck, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, updateProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=47';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, START_SIZE, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=40';
+import { newState, migrateState, tileAt, inPlayerTerritory, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, expandWorld, startResearch, openPack, packChances, cardCount, shuffleDeck, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, updateProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=48';
 
-const SAVE_KEY = 'fliesenreich-save-v8';
+const SAVE_KEY = 'fliesenreich-save-v9';
 const TILE = 96;
 const BG = '#1e5aa8';
 
@@ -92,7 +92,10 @@ function load() {
   try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch { return null; }
 }
 function save() { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); }
-if (!loadedState) save();
+if (!loadedState) {
+  save();
+  localStorage.removeItem('fliesenreich-save-v8');
+}
 
 function resize() {
   dpr = window.devicePixelRatio || 1;
@@ -229,7 +232,7 @@ function pointerDistance() {
   const [a, b] = [...pointers.values()];
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
-function setZoom(z) { cam.zoom = Math.min(2.5, Math.max(0.4, z)); }
+function setZoom(z) { cam.zoom = Math.min(2.5, Math.max(0.04, z)); }
 
 function onTap(sx, sy) {
   syncBandits();
@@ -243,7 +246,8 @@ function onTap(sx, sy) {
     const result = useJoker(state, c.x, c.y);
     if (!result) {
       const tile = tileAt(state, c.x, c.y);
-      toast(tile?.type === 'banditen' ? 'Banditencamps sind gegen Joker geschützt' :
+      toast(!inPlayerTerritory(state, c.x, c.y) ? 'Wähle ein Feld im eigenen Einflussgebiet' :
+        tile?.type === 'banditen' ? 'Banditencamps sind gegen Joker geschützt' :
         state.hand === 'joker_schutz' ? (state.protectedFields[`${c.x},${c.y}`] ? 'Dieses Feld ist bereits dauerhaft geschützt' : 'Wähle ein Feld innerhalb des Spielfelds') :
         tile?.type === 'rathaus' ? 'Das letzte Rathaus ist geschützt' :
         Object.keys(state.tiles).length <= 1 && state.hand === 'joker_loeschen'
@@ -513,7 +517,7 @@ function updatePanel() {
     const message = blockedDelete ? 'Das letzte Tile kann nicht gelöscht werden.' :
       state.hand === 'joker_loeschen' ? 'Tile antippen, um es zu löschen' :
       state.hand === 'joker_verwandeln' ? 'Tile antippen, um es zufällig zu verwandeln' :
-      state.hand === 'joker_schutz' ? 'Freies oder belegtes Feld antippen, um es dauerhaft vor Banditen zu schützen' :
+      state.hand === 'joker_schutz' ? 'Feld im eigenen Gebiet antippen, um es dauerhaft vor Banditen zu schützen' :
       TILES[state.hand] ? (availablePlacementSlots(state).length ? 'Karte auf ein markiertes Feld ziehen oder Feld antippen.' : 'Kein ausgewähltes Feld frei. Karte ans Deckende legen.') : '';
     $('panel-info').innerHTML = `<b>${hand.icon} ${hand.name}</b><br>${message}`;
   } else if (moveMode) {
@@ -549,6 +553,15 @@ function updateTilePopup() {
   const el = $('tile-popup');
   if (!selected || state.hand || moveMode) { el.classList.add('hidden'); return; }
   const def = TILES[selected.type];
+  if (selected.owner === 'bot') {
+    el.innerHTML = `<div class="head"><b>🏛️ Rathaus · Bot</b><button id="tile-close">✕</button></div><div>Gegnerisches Startgebiet. Der Bot baut und produziert in dieser Testphase noch nicht.</div>`;
+    const top = Math.max($('hud').getBoundingClientRect().bottom, $('queue-wrap').getBoundingClientRect().bottom) + 8;
+    el.style.top = `${top}px`;
+    el.style.maxHeight = `calc(100vh - ${top + 8}px)`;
+    el.classList.remove('hidden');
+    $('tile-close').onclick = () => { selected = null; updatePanel(); };
+    return;
+  }
   const partners = displayPartners(selected);
   let html = `<div class="head"><b>${def.icon} ${def.name}</b><button id="tile-close">✕</button></div>`;
   html += `<div class="dim">${RARITY[tileRarity(selected)].name} · Position ${selected.x}, ${selected.y}</div>`;
@@ -1123,7 +1136,7 @@ function showShop() {
   const body = openOverlay('Shop', 'shop');
   body.innerHTML = '';
   const sale = shopStatus(state);
-  shopViewKey = `${state.shop.round}|${sale.open}|${state.size}|${state.research.completed}`;
+  shopViewKey = `${state.shop.round}|${sale.open}|${state.influenceSize}|${state.research.completed}`;
   const status = document.createElement('div');
   status.id = 'shop-sale-status';
   status.className = 'workshop';
@@ -1152,8 +1165,8 @@ function showShop() {
   const addExpansion = (size, cost) => {
     const row = document.createElement('div');
     row.className = 'pack';
-    const prerequisite = size === RESEARCHED_SIZE && state.size !== EXPANDED_SIZE;
-    row.innerHTML = `<span><b>Spielfeld erweitern</b> – ${size}×${size}${prerequisite ? '<br>Zuerst 16×16 kaufen.' : ''}</span>`;
+    const prerequisite = size === RESEARCHED_SIZE && state.influenceSize !== EXPANDED_SIZE;
+    row.innerHTML = `<span><b>Einflussgebiet erweitern</b> – ${size}×${size}${prerequisite ? '<br>Zuerst 16×16 kaufen.' : ''}</span>`;
     const btn = document.createElement('button');
     btn.dataset.expansion = size;
     btn.textContent = costText(cost);
@@ -1165,16 +1178,16 @@ function showShop() {
       refreshTargets();
       save();
       showShop();
-      toast('Spielfeld erweitert');
+      toast('Einflussgebiet erweitert');
     };
     row.appendChild(btn);
     body.appendChild(row);
   };
-  if (state.size === START_SIZE) addExpansion(EXPANDED_SIZE, EXPANSION_COST);
-  if (state.research.completed && state.size < RESEARCHED_SIZE) addExpansion(RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST);
-  if (state.size === RESEARCHED_SIZE) {
+  if (state.influenceSize === START_SIZE) addExpansion(EXPANDED_SIZE, EXPANSION_COST);
+  if (state.research.completed && state.influenceSize < RESEARCHED_SIZE) addExpansion(RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST);
+  if (state.influenceSize === RESEARCHED_SIZE) {
     const notice = document.createElement('p');
-    notice.textContent = 'Das Spielfeld ist auf die maximale Größe erweitert.';
+    notice.textContent = 'Das Einflussgebiet ist auf die maximale Größe erweitert.';
     body.appendChild(notice);
   }
   updateShopView();
@@ -1183,7 +1196,7 @@ function showShop() {
 function updateShopView() {
   if (overlayView !== 'shop') return;
   const sale = shopStatus(state);
-  if (shopViewKey !== `${state.shop.round}|${sale.open}|${state.size}|${state.research.completed}`) {
+  if (shopViewKey !== `${state.shop.round}|${sale.open}|${state.influenceSize}|${state.research.completed}`) {
     const scroll = $('overlay-box').scrollTop;
     showShop();
     $('overlay-box').scrollTop = scroll;
@@ -1199,7 +1212,7 @@ function updateShopView() {
   const first = document.querySelector(`[data-expansion="${EXPANDED_SIZE}"]`);
   if (first) first.disabled = state.gold < EXPANSION_COST;
   const second = document.querySelector(`[data-expansion="${RESEARCHED_SIZE}"]`);
-  if (second) second.disabled = state.size !== EXPANDED_SIZE || state.gold < RESEARCHED_EXPANSION_COST;
+  if (second) second.disabled = state.influenceSize !== EXPANDED_SIZE || state.gold < RESEARCHED_EXPANSION_COST;
 }
 
 function formatTime(ms) {
@@ -1210,7 +1223,7 @@ function formatTime(ms) {
 function showResearch() {
   const body = openOverlay('Forschung', 'research');
   body.innerHTML = `<div class="workshop"><b>🔬 Forschungspunkte: <span id="research-points"></span></b><div id="research-rate" class="pack-chances"></div></div>
-    <div class="workshop"><b>🗺️ Spielfeld 32×32</b><div class="pack-chances">Schaltet die Erweiterung im Shop frei. Dafür muss zuerst 16×16 gekauft werden.</div>
+    <div class="workshop"><b>🗺️ Einflussgebiet 32×32</b><div class="pack-chances">Schaltet die Erweiterung im Shop frei. Dafür muss zuerst 16×16 gekauft werden.</div>
     <div id="research-status"></div><button id="research-start">Forschen · ${RESEARCH_COST} 🔬</button></div>`;
   $('research-start').onclick = () => {
     syncBandits();
@@ -1999,7 +2012,7 @@ function draw() {
   if (moveMode || TILES[state.hand]) drawGrid(half);
 
   const tiles = Object.values(state.tiles);
-  const townHallCount = tiles.filter(t => t.type === 'rathaus').length;
+  const townHallCount = tiles.filter(t => t.type === 'rathaus' && t.owner !== 'bot').length;
   const animNow = performance.now();
   moveAnims = moveAnims.filter(a => animNow - a.start < a.duration);
   const animated = [];
@@ -2021,7 +2034,7 @@ function draw() {
       ctx.textAlign = 'left'; ctx.textBaseline = 'top';
       ctx.fillText(supply && !supply.active ? `⚠${supply.count}/${supply.required}` : `×${partners}`, t.x * TILE + 6, t.y * TILE + 4);
     }
-    if (JOKERS[state.hand] && t.type !== 'banditen' &&
+    if (JOKERS[state.hand] && inPlayerTerritory(state, t.x, t.y) && t.owner !== 'bot' && t.type !== 'banditen' &&
         (state.hand === 'joker_schutz' ? !state.protectedFields[`${t.x},${t.y}`] :
           (state.hand !== 'joker_loeschen' || tiles.length > 1) && (t.type !== 'rathaus' || townHallCount > 1))) {
       ctx.strokeStyle = '#d39cff';
@@ -2050,7 +2063,7 @@ function draw() {
 
   if (state.hand === 'joker_schutz') {
     for (let x = -half; x < half; x++) for (let y = -half; y < half; y++) {
-      if (tileAt(state, x, y) || state.protectedFields[`${x},${y}`]) continue;
+      if (!inPlayerTerritory(state, x, y) || tileAt(state, x, y) || state.protectedFields[`${x},${y}`]) continue;
       ctx.fillStyle = 'rgba(177,115,230,.22)';
       ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
       ctx.strokeStyle = 'rgba(211,156,255,.7)';
@@ -2229,6 +2242,13 @@ function draw() {
     }
   }
   if (showGrid && !moveMode && !TILES[state.hand]) drawGrid(half);
+  ctx.save();
+  ctx.lineWidth = Math.max(4, 3 / cam.zoom);
+  ctx.strokeStyle = '#52c9ff';
+  ctx.strokeRect(-state.influenceSize * TILE / 2, -state.influenceSize * TILE / 2, state.influenceSize * TILE, state.influenceSize * TILE);
+  ctx.strokeStyle = '#ff7777';
+  ctx.strokeRect((state.bot.x - state.bot.size / 2) * TILE, (state.bot.y - state.bot.size / 2) * TILE, state.bot.size * TILE, state.bot.size * TILE);
+  ctx.restore();
 }
 
 function frame() {

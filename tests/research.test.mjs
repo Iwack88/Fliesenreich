@@ -51,7 +51,7 @@ test('32×32 needs research, the preceding expansion and enough gold', () => {
   const s = newState();
   s.gold = 300;
   assert.equal(expandWorld(s), true);
-  assert.equal(s.size, 16);
+  assert.equal(s.influenceSize, 16);
   assert.equal(expandWorld(s), false);
   s.research.completed = true;
   s.gold = RESEARCHED_EXPANSION_COST - 1;
@@ -60,7 +60,8 @@ test('32×32 needs research, the preceding expansion and enough gold', () => {
   const originalSlots = structuredClone(s.specialSlots);
   s.gold = RESEARCHED_EXPANSION_COST;
   assert.equal(expandWorld(s), true);
-  assert.equal(s.size, 32);
+  assert.equal(s.influenceSize, 32);
+  assert.equal(s.size, 64);
   assert.equal(s.gold, 0);
   for (const [key, tile] of Object.entries(originalTiles)) assert.deepEqual(s.tiles[key], tile);
   for (const key of Object.keys(originalSlots)) assert.equal(s.specialSlots[key], true);
@@ -73,7 +74,7 @@ test('32×32 needs research, the preceding expansion and enough gold', () => {
   researchedEarly.research.completed = true;
   researchedEarly.gold = 300;
   assert.equal(expandWorld(researchedEarly), true);
-  assert.equal(researchedEarly.size, 16);
+  assert.equal(researchedEarly.influenceSize, 16);
   assert.equal(expandWorld(researchedEarly), true);
-  assert.equal(researchedEarly.size, 32);
+  assert.equal(researchedEarly.influenceSize, 32);
 });

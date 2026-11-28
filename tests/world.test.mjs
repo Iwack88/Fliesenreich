@@ -10,15 +10,18 @@ test('new worlds spawn random landscape anywhere without replacing start buildin
     return seed / 2 ** 32;
   });
   const state = newState();
-  assert.equal(state.size, 8);
+  assert.equal(state.size, 64);
+  assert.equal(state.influenceSize, 8);
   const land = Object.values(state.tiles).filter(tile => LAND_TYPES.includes(tile.type));
   assert.equal(land.length, START_LAND_TILES);
-  assert.equal(Object.keys(state.tiles).length, START_LAND_TILES + 2);
-  assert.ok(land.every(tile => inBounds(state.size, tile.x, tile.y)));
+  assert.equal(Object.keys(state.tiles).length, START_LAND_TILES + 3);
+  assert.ok(land.every(tile => inBounds(state.influenceSize, tile.x, tile.y)));
   assert.ok(land.every(tile => !state.specialSlots[`${tile.x},${tile.y}`]));
   assert.ok(land.some(tile => ![[0, -1], [1, 0], [0, 1], [-1, 0]].some(([dx, dy]) => state.tiles[`${tile.x + dx},${tile.y + dy}`])));
   assert.equal(state.tiles['0,0'].type, 'rathaus');
   assert.equal(state.tiles['1,0'].type, 'wachturm');
+  assert.equal(state.tiles['24,24'].type, 'rathaus');
+  assert.equal(state.tiles['24,24'].owner, 'bot');
 });
 
 test('placement accepts only selected free cells within the world', () => {
@@ -49,7 +52,8 @@ test('expansion costs gold once and adds landscape only in the new area', () => 
   state.hand = 'wald';
   assert.equal(expandWorld(state), true);
   assert.equal(state.gold, 0);
-  assert.equal(state.size, 16);
+  assert.equal(state.size, 64);
+  assert.equal(state.influenceSize, 16);
   assert.equal(state.hand, 'wald');
   for (const [key, tile] of Object.entries(original)) assert.deepEqual(state.tiles[key], tile);
   const added = Object.entries(state.tiles).filter(([key]) => !original[key]).map(([, tile]) => tile);
