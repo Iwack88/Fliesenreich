@@ -6,7 +6,7 @@
 <title>Fliesenreich</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1e5aa8">
-<link rel="stylesheet" href="style.css?v=38">
+<link rel="stylesheet" href="style.css?v=39">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -36,6 +36,7 @@
     <div id="tool-actions">
       <button id="btn-grid" aria-label="Grid umschalten" aria-pressed="false" title="Raster außerhalb des Baumodus anzeigen"><span class="action-icon" aria-hidden="true">▦</span><span class="action-label">Grid</span></button>
       <button id="btn-owners" aria-label="Tile-Besitz anzeigen" aria-pressed="false" title="Tile-Besitz farbig ein- oder ausblenden: Blau für Spieler, Rot für Bot"><span class="action-icon" aria-hidden="true">🎨</span><span class="action-label">Tile-Besitz</span></button>
+      <button id="btn-work-status" aria-label="Produktionsstatus anzeigen" aria-pressed="false" title="Produktionsstatus ein- oder ausblenden: Grün aktiv, Orange Notbetrieb"><span class="action-icon" aria-hidden="true">✅</span><span class="action-label">Produktionsstatus</span></button>
       <button id="btn-clusters" aria-label="Produktionsketten hervorheben" aria-pressed="true" title="Farbige Rahmen um Produktionsketten ein- oder ausblenden"><span class="action-icon" aria-hidden="true">🔗</span><span class="action-label">Produktionsketten</span></button>
       <button id="btn-shields" aria-label="Schutz anzeigen" aria-pressed="true" title="Schutzschilde ein- oder ausblenden"><span class="action-icon" aria-hidden="true">🛡️</span><span class="action-label">Schutz</span></button>
       <button id="btn-locks" aria-label="Bewegungssperren anzeigen" aria-pressed="true" title="Schlösser auf unbeweglichen Tiles ein- oder ausblenden"><span class="action-icon" aria-hidden="true">🔒</span><span class="action-label">Bewegungssperren</span></button>
@@ -84,6 +85,6 @@
 <button id="undo-move" hidden></button>
 <div id="rotate">Bitte Handy ins Querformat drehen 🔄</div>
 
-<script type="module" src="src/main.js?v=72"></script>
+<script type="module" src="src/main.js?v=73"></script>
 </body>
 </html>

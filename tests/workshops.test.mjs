@@ -1,9 +1,44 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MAX_CRAFT_JOBS, PACKS, START_RESOURCES } from '../src/config.js';
-import { addTile, newState, migrateState, tileProduction, productionClusters, productionRates, updateProduction, startPack, canStartPack, maxStartablePacks, craftDuration, openPack, canStartRecovery, startRecovery, storageCapacity, useJoker } from '../src/logic.js';
+import { addTile, newState, migrateState, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, startPack, canStartPack, maxStartablePacks, craftDuration, openPack, canStartRecovery, startRecovery, storageCapacity, useJoker } from '../src/logic.js';
 
 const ZERO = { holz: 0, korn: 0, gold: 0, werkzeug: 0, forschung: 0, eisen: 0, waffen: 0 };
+
+test('work status distinguishes full production, emergency mode and blocked buildings', () => {
+  const s = newState();
+  s.tiles = {};
+  const mill = addTile(s, 'windmuehle', 0, 0);
+  const field = addTile(s, 'feld', 1, 0);
+  const tavern = addTile(s, 'taverne', -2, 0);
+  const bot = addTile(s, 'rathaus', 5, 5);
+  bot.owner = 'bot';
+  let statuses = productionWorkStatuses(s);
+  assert.equal(statuses.get(mill), 'emergency');
+  assert.equal(statuses.has(field), false);
+  assert.equal(statuses.has(tavern), false);
+  assert.equal(statuses.has(bot), false);
+  addTile(s, 'feld', 1, 1);
+  statuses = productionWorkStatuses(s);
+  assert.equal(statuses.get(mill), 'active');
+  s.resources.korn = storageCapacity(s).korn;
+  assert.equal(productionWorkStatuses(s).has(mill), false);
+  s.resources.korn--;
+  delete s.tiles['1,1'];
+  assert.equal(productionWorkStatuses(s).get(mill), 'emergency');
+});
+
+test('town hall work status accounts for both resource capacities', () => {
+  const s = newState();
+  s.tiles = {};
+  const town = addTile(s, 'rathaus', 0, 0);
+  const caps = storageCapacity(s);
+  s.gold = caps.gold;
+  s.resources.werkzeug = caps.werkzeug;
+  assert.equal(productionWorkStatuses(s).has(town), false);
+  s.resources.werkzeug--;
+  assert.equal(productionWorkStatuses(s).get(town), 'active');
+});
 
 test('active production clusters merge shared suppliers and include diagonal neighbors', () => {
   const s = { tiles: {}, nextId: 1 };

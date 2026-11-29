@@ -765,6 +765,32 @@ export function storageCapacity(s) {
   return caps;
 }
 
+export function productionWorkStatuses(s) {
+  const tiles = Object.values(s.tiles);
+  const caps = storageCapacity(s);
+  const production = new Map(tiles.map(tile => [tile, tileProduction(s, tile)]));
+  const ironRate = tiles.reduce((sum, tile) => {
+    const { base, bonus } = production.get(tile);
+    return sum + base.eisen + bonus.eisen;
+  }, 0);
+  const iron = s.resources.eisen ?? 0;
+  const nextIron = Math.max(iron, Math.min(caps.eisen, iron + ironRate));
+  const canForge = nextIron >= WEAPON_IRON_COST && s.resources.waffen < caps.waffen;
+  const statuses = new Map();
+  for (const tile of tiles) {
+    const { base, bonus, supply } = production.get(tile);
+    const working = Object.keys(base).some(resource => {
+      if (base[resource] + bonus[resource] <= 0) return false;
+      if (resource === 'waffen') return canForge;
+      if (resource === 'forschung') return true;
+      const current = resource === 'gold' ? s.gold : s.resources[resource];
+      return current < caps[resource];
+    });
+    if (working) statuses.set(tile, supply && !supply.active ? 'emergency' : 'active');
+  }
+  return statuses;
+}
+
 function trimStorage(s, resources) {
   const caps = storageCapacity(s);
   const losses = {};

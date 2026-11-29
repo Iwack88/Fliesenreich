@@ -1,5 +1,5 @@
 import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, START_SIZE, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=41';
-import { newState, migrateState, tileAt, worldOrigin, inPlayerTerritory, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, expandWorld, startResearch, openPack, packChances, cardCount, shuffleDeck, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, updateProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=49';
+import { newState, migrateState, tileAt, worldOrigin, inPlayerTerritory, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, expandWorld, startResearch, openPack, packChances, cardCount, shuffleDeck, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=50';
 
 const SAVE_KEY = 'fliesenreich-save-v9';
 const TILE = 96;
@@ -39,6 +39,8 @@ let showLocks = localStorage.getItem(LOCKS_KEY) !== 'false';
 let showGrid = false;
 const OWNERS_KEY = 'fliesenreich-show-tile-owners';
 let showOwners = localStorage.getItem(OWNERS_KEY) === 'true';
+const WORK_KEY = 'fliesenreich-show-working-tiles';
+let showWork = localStorage.getItem(WORK_KEY) === 'true';
 const CLUSTERS_KEY = 'fliesenreich-show-production-clusters';
 let showClusters = localStorage.getItem(CLUSTERS_KEY) !== 'false';
 const FOLLOW_KEY = 'fliesenreich-follow-new-tiles';
@@ -1669,6 +1671,12 @@ $('btn-owners').onclick = () => {
   localStorage.setItem(OWNERS_KEY, String(showOwners));
   $('btn-owners').setAttribute('aria-pressed', String(showOwners));
 };
+$('btn-work-status').setAttribute('aria-pressed', String(showWork));
+$('btn-work-status').onclick = () => {
+  showWork = !showWork;
+  localStorage.setItem(WORK_KEY, String(showWork));
+  $('btn-work-status').setAttribute('aria-pressed', String(showWork));
+};
 $('btn-clusters').setAttribute('aria-pressed', String(showClusters));
 $('btn-clusters').onclick = () => {
   showClusters = !showClusters;
@@ -1842,6 +1850,24 @@ function drawMovementLock(tile) {
   ctx.fillRect(x + 2, y + 11, 18, 13);
   ctx.fillStyle = '#3a3528';
   ctx.fillRect(x + 10, y + 15, 3, 5);
+  ctx.restore();
+}
+
+function drawWorkStatus(tile, status) {
+  const x = (tile.x + 0.5) * TILE, y = tile.y * TILE + TILE - 17;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, 13, 0, Math.PI * 2);
+  ctx.fillStyle = status === 'active' ? '#15733f' : '#9a5800';
+  ctx.fill();
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 19px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(status === 'active' ? '✓' : '!', x, y + 1);
   ctx.restore();
 }
 
@@ -2245,6 +2271,11 @@ function draw() {
     }
   }
   if (showClusters) drawProductionClusters(tiles);
+  if (showWork) {
+    for (const [tile, status] of productionWorkStatuses(state)) {
+      drawWorkStatus(animatedPosition(tile, animNow) || tile, status);
+    }
+  }
   if (showShields) {
     for (const field of Object.keys(state.protectedFields)) {
       const [x, y] = field.split(',').map(Number);

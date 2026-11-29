@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PACKS } from '../src/config.js';
-import { activateGuard, addTile, fortifyTile, migrateState, newState, productionClusters, productionRates, tileProduction, updateProduction } from '../src/logic.js';
+import { activateGuard, addTile, fortifyTile, migrateState, newState, productionClusters, productionRates, productionWorkStatuses, tileProduction, updateProduction } from '../src/logic.js';
 
 function world() {
   const s = newState();
@@ -11,6 +11,24 @@ function world() {
   s.resources.waffen = 0;
   return s;
 }
+
+test('forge work status uses next tick iron production and available weapon capacity', () => {
+  const s = world();
+  const forge = addTile(s, 'waffenschmiede', 0, 0);
+  const smelter = addTile(s, 'eisenschmelze', 3, 0);
+  assert.equal(productionWorkStatuses(s).has(forge), false);
+  assert.equal(productionWorkStatuses(s).has(smelter), false);
+  addTile(s, 'eisenmine', 3, 1);
+  addTile(s, 'eisenmine', 4, 1);
+  assert.equal(productionWorkStatuses(s).get(smelter), 'active');
+  assert.equal(productionWorkStatuses(s).has(forge), false);
+  s.resources.eisen = 1;
+  assert.equal(productionWorkStatuses(s).get(forge), 'active');
+  s.resources.waffen = 100;
+  assert.equal(productionWorkStatuses(s).has(forge), false);
+  s.resources.eisen = 100;
+  assert.equal(productionWorkStatuses(s).has(smelter), false);
+});
 
 test('smelter requires two mines including diagonals and applies rarity bonuses', () => {
   const s = world();
