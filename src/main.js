@@ -37,6 +37,8 @@ let showShields = true;
 const LOCKS_KEY = 'fliesenreich-show-movement-locks';
 let showLocks = localStorage.getItem(LOCKS_KEY) !== 'false';
 let showGrid = false;
+const OWNERS_KEY = 'fliesenreich-show-tile-owners';
+let showOwners = localStorage.getItem(OWNERS_KEY) === 'true';
 const CLUSTERS_KEY = 'fliesenreich-show-production-clusters';
 let showClusters = localStorage.getItem(CLUSTERS_KEY) !== 'false';
 const FOLLOW_KEY = 'fliesenreich-follow-new-tiles';
@@ -1661,6 +1663,12 @@ $('btn-grid').onclick = () => {
   showGrid = !showGrid;
   $('btn-grid').setAttribute('aria-pressed', String(showGrid));
 };
+$('btn-owners').setAttribute('aria-pressed', String(showOwners));
+$('btn-owners').onclick = () => {
+  showOwners = !showOwners;
+  localStorage.setItem(OWNERS_KEY, String(showOwners));
+  $('btn-owners').setAttribute('aria-pressed', String(showOwners));
+};
 $('btn-clusters').setAttribute('aria-pressed', String(showClusters));
 $('btn-clusters').onclick = () => {
   showClusters = !showClusters;
@@ -1793,6 +1801,14 @@ function drawTile(tile, x, y, alpha = 1) {
     ctx.strokeStyle = 'rgba(53,66,39,.55)';
     ctx.lineWidth = 2;
     ctx.strokeRect(x + 2, y + 2, TILE - 4, TILE - 4);
+  }
+  if (showOwners && tile.type !== 'banditen') {
+    const color = tile.owner === 'bot' ? 'rgba(255,119,119,.35)' :
+      tile.owner == null || tile.owner === 'player' ? 'rgba(82,201,255,.35)' : null;
+    if (color) {
+      ctx.fillStyle = color;
+      ctx.fillRect(x + 2, y + 2, TILE - 4, TILE - 4);
+    }
   }
   if (tile.type !== 'banditen') {
     ctx.beginPath();

@@ -6,6 +6,8 @@ Bau-/Management-Spiel mit Tiles. Die Inselgrafik `assets/game-background.jpg` bi
 
 Das Test-Spielfeld ist 64×64 Felder groß. Spieler und ein zunächst inaktiver Bot starten mit jeweils einem 8×8-Einflussgebiet und einem Rathaus: Blau markiert das eigene Gebiet, Rot das des Bots. Bei neuen Spielen liegt das Spielergebiet in einer Ecke; bestehende Spielstände bleiben unverändert. Das eigene Gebiet enthält zusätzlich einen Wachturm und 12 zufällig verteilte Landschafts-Tiles. Boni zählen für passende Nachbarn einschließlich diagonaler Felder. Der Bot baut und produziert in dieser ersten Testphase nicht; Kämpfe gibt es noch nicht. Der bisherige lokale Spielstand wird einmalig zurückgesetzt.
 
+Mit **🎨 Tile-Besitz** in der Werkzeugleiste lässt sich eine transparente Einfärbung der belegten Tiles einschalten: eigene Tiles blau, Bot-Tiles rot. Banditencamps bleiben neutral. Die Einstellung bleibt im Browser gespeichert.
+
 Im Shop kann das eigene Einflussgebiet für 30 Gold auf 16×16 erweitert werden. Nach der Forschung kann anschließend für 150 Gold auf 32×32 erweitert werden. Bei jeder Erweiterung entstehen im neuen Bereich 36 weitere zufällige Landschafts-Tiles, aber keine Banditencamps. Für jedes Landschafts-Tile beträgt die Chance auf Gras, Erde oder Wasser je 30 %, auf Berge 10 %.
 
 Mit **Neues Spiel** lässt sich nach einer Bestätigung der aktuelle Spielstand zurücksetzen und eine neue Welt erzeugen. Das Raster erscheint automatisch beim Platzieren und Verschieben; mit **▦ Grid** lässt es sich jederzeit ein- und ausblenden. Die Einstellung gilt für die aktuelle Spielsitzung.
