@@ -1,5 +1,5 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, START_SIZE, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=41';
-import { newState, migrateState, tileAt, worldOrigin, inPlayerTerritory, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, expandWorld, startResearch, openPack, packChances, cardCount, shuffleDeck, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=50';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, START_SIZE, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=42';
+import { newState, migrateState, tileAt, worldOrigin, inPlayerTerritory, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, expandWorld, startResearch, openPack, packChances, cardCount, shuffleDeck, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=51';
 
 const SAVE_KEY = 'fliesenreich-save-v9';
 const TILE = 96;
@@ -372,7 +372,7 @@ const movePath = (from, to) => [{ x: from.x, y: from.y }, { x: to.x, y: from.y }
 
 function startMoveAnimation(result) {
   const start = performance.now();
-  const steps = result.path ? result.path.length - 1 : Math.abs(result.to.x - result.from.x) + Math.abs(result.to.y - result.from.y);
+  const steps = result.distance ?? Math.abs(result.to.x - result.from.x) + Math.abs(result.to.y - result.from.y);
   const duration = Math.min(800, 220 + steps * 90);
   moveAnims = [{ tile: result.tile, path: result.path || movePath(result.from, result.to), start, duration }];
   if (result.kind === 'swap') moveAnims.push({ tile: result.other, path: [result.to, result.from], start, duration });
@@ -535,7 +535,7 @@ function updatePanel() {
     let message;
     if (movePreview) {
       const price = free ? '🧭 Freizug' : `${movePreview.cost} ${GOLD_ICON}`;
-      const target = movePreview.kind === 'swap' ? `Tausch mit ${TILES[movePreview.tile.type].name}` : `Nach (${movePreview.x}, ${movePreview.y}) · ${movePreview.distance} ${movePreview.distance === 1 ? 'Feld' : 'Felder'}`;
+      const target = movePreview.kind === 'swap' ? `Tausch mit ${TILES[movePreview.tile.type].name}` : `Nach (${movePreview.x}, ${movePreview.y}) · Abstand ${movePreview.distance}`;
       const from = tileRarity(tile), to = upgradedRarity(from);
       const special = !movePreview.special ? '' : from === to ? '<br>✨ Spezial-Bauplatz · bereits Epic' : `<br>✨ Spezial-Bauplatz: ${RARITY[from].name} → ${RARITY[to].name}`;
       const simulation = previewSimulation();

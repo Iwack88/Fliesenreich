@@ -1,4 +1,4 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_WEIGHTS, PLACEMENT_SHARE, START_LAND_TILES, EXPANSION_LAND_TILES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, BOT_START, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, MAX_CRAFT_JOBS } from './config.js?v=41';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_WEIGHTS, PLACEMENT_SHARE, START_LAND_TILES, EXPANSION_LAND_TILES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, BOT_START, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, MAX_CRAFT_JOBS } from './config.js?v=42';
 
 const key = (x, y) => `${x},${y}`;
 export const DIRS4 = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -860,7 +860,8 @@ export function craftDuration(packId) {
 export const moveStepCost = tile => MOVE_STEP_COST[tileRarity(tile)];
 export const canPayMove = (s, cost) => (s.freeMoves || 0) > 0 || s.gold >= cost;
 
-// Kürzeste Wege über freie Felder, ohne belegte Felder zu überqueren.
+// Frühere Wegsuche bleibt für eine mögliche spätere Rückkehr erhalten.
+/*
 function freePaths(others, tile, allowed) {
   const start = { x: tile.x, y: tile.y };
   const paths = new Map([[key(start.x, start.y), [start]]]);
@@ -876,19 +877,16 @@ function freePaths(others, tile, allowed) {
   }
   return paths;
 }
+*/
 
-// Ziele für ein Tile: alle über freie Felder erreichbaren Positionen.
+// Ziele für ein Tile: alle freien Felder im eigenen Einflussgebiet.
 export function moveOptions(s, tile) {
   if (!tile || tile.owner === 'bot' || !inPlayerTerritory(s, tile.x, tile.y) || tile.type === 'banditen' || hasTileProtection(tile) || isBanditAdjacent(s, tile) || s.tiles[key(tile.x, tile.y)] !== tile) return { moves: [], swaps: [] };
-  const all = new Set(Object.keys(s.tiles));
-  all.delete(key(tile.x, tile.y));
   const step = moveStepCost(tile);
-  const paths = freePaths(all, tile, (x, y) => inPlayerTerritory(s, x, y));
   const moves = [];
-  for (const [cell, path] of paths) {
-    const [x, y] = cell.split(',').map(Number);
-    if (x === tile.x && y === tile.y) continue;
-    const distance = path.length - 1;
+  for (const [x, y] of placeCells(s)) {
+    const distance = Math.abs(x - tile.x) + Math.abs(y - tile.y);
+    const path = [{ x: tile.x, y: tile.y }, { x, y }];
     moves.push({ kind: 'move', x, y, distance, path, cost: distance * step, special: isSpecialSlot(s, x, y) });
   }
   const swaps = DIRS4.map(([dx, dy]) => tileAt(s, tile.x + dx, tile.y + dy))

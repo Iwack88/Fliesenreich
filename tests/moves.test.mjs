@@ -17,11 +17,11 @@ test('moves may leave gaps or split clusters and cost per field by rarity', () =
   addTile(s, 'feld', 2, 0);
   const { moves, swaps } = moveOptions(s, a);
   assert.equal(moves.find(m => m.x === -2 && m.y === 0).cost, 20);
-  assert.equal(moves.find(m => m.x === 3 && m.y === 0).cost, 50);
+  assert.equal(moves.find(m => m.x === 3 && m.y === 0).cost, 30);
   assert.equal(moves.find(m => m.x === 2 && m.y === 1).cost, 30);
   assert.deepEqual(swaps.map(swap => swap.tile.x), [1]);
   a.rarity = 'epic';
-  assert.equal(moveOptions(s, a).moves.find(m => m.x === 3 && m.y === 0).cost, 150);
+  assert.equal(moveOptions(s, a).moves.find(m => m.x === 3 && m.y === 0).cost, 90);
   const middle = s.tiles['1,0'];
   assert.ok(moveOptions(s, middle).moves.some(m => m.x === 1 && m.y === 1), 'moving the bridge may split the map');
   assert.ok(moveTile(s, middle, 1, 1));
@@ -34,8 +34,8 @@ test('moving pays gold, uses special slots once and can be undone with a refund'
   s.specialSlots = { '2,0': true };
   assert.equal(moveTile(s, a, 5, 5), null);
   const record = moveTile(s, a, 2, 0);
-  assert.equal(record.cost, 60);
-  assert.equal(s.gold, 240);
+  assert.equal(record.cost, 30);
+  assert.equal(s.gold, 270);
   assert.equal(a.rarity, 'rare');
   assert.equal(s.tiles['2,0'], a);
   assert.equal(s.tiles['0,0'], undefined);
@@ -78,17 +78,18 @@ test('swapping neighbours costs 50 gold, free moves are used first and banditen 
   assert.equal(s.tiles['0,0'], a);
 });
 
-test('tiles take the shortest free path and never cross occupied fields', () => {
+test('tiles move directly over occupied fields and pay for horizontal and vertical distance', () => {
   const s = world();
   const a = addTile(s, 'windmuehle', 0, 0);
   addTile(s, 'feld', 1, 0);
   addTile(s, 'feld', 2, 0);
   const { moves } = moveOptions(s, a);
-  const around = moves.find(m => m.x === 3 && m.y === 0);
-  assert.equal(around.distance, 5, 'detour around the row instead of jumping over it');
-  assert.ok(around.path.every(p => !s.tiles[`${p.x},${p.y}`] || s.tiles[`${p.x},${p.y}`] === a));
+  const across = moves.find(m => m.x === 3 && m.y === 0);
+  assert.equal(across.distance, 3);
+  assert.deepEqual(across.path, [{ x: 0, y: 0 }, { x: 3, y: 0 }]);
+  assert.equal(moves.some(m => m.x === 1 && m.y === 0), false);
   assert.equal(moves.find(m => m.x === 2 && m.y === 1).distance, 3);
-  assert.equal(moveTile(s, a, 3, 0).cost, 50);
+  assert.equal(moveTile(s, a, 3, 0).cost, 30);
 });
 
 test('an isolated tile can travel across empty fields and undo the move', () => {
@@ -108,14 +109,18 @@ test('an isolated tile can travel across empty fields and undo the move', () => 
   assert.equal(s.tiles['-3,-3'], tile);
 });
 
-test('impassable barriers and board boundaries restrict moves, but swaps remain available', () => {
+test('barriers do not restrict direct moves, but territory and occupied destinations do', () => {
   const s = world();
   const tile = addTile(s, 'haus', 0, 0);
   for (let y = -4; y < 4; y++) addTile(s, 'gras', 1, y);
   const { moves, swaps } = moveOptions(s, tile);
   assert.ok(moves.some(m => m.x === -4 && m.y === -4));
-  assert.ok(!moves.some(m => m.x >= 1));
-  assert.ok(moves.every(m => m.x >= -4 && m.y >= -4 && m.y < 4));
-  assert.equal(moveTile(s, tile, 2, 0), null);
+  assert.ok(moves.some(m => m.x === 2 && m.y === 0));
+  assert.ok(moves.every(m => m.x >= -4 && m.x < 4 && m.y >= -4 && m.y < 4));
+  assert.equal(moveTile(s, tile, 1, 0), null);
+  assert.equal(moveTile(s, tile, 4, 0), null);
   assert.ok(swaps.some(m => m.x === 1 && m.y === 0));
+  const moved = moveTile(s, tile, 2, 0);
+  assert.equal(moved.cost, 20);
+  assert.equal(undoMove(s, moved), true);
 });
