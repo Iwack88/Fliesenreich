@@ -70,6 +70,7 @@ test('landscape shop offers survive migration and can be purchased', () => {
   s.deckRarities = ['rare', 'common'];
   s.hand = 'wasser';
   s.handRarity = 'epic';
+  s.handPlacementSlots = [[0, 0]];
   s.shop.offers = [{ card: 'berge', price: 60, bought: false }, { card: 'haus', price: 60, bought: true }];
   assert.equal(migrateState(s), true);
   assert.deepEqual(s.shop.offers, [{ card: 'berge', price: 60, bought: false }, { card: 'haus', price: 60, bought: true }]);

@@ -14,7 +14,6 @@ function world(id, now = 1000, reward = { resource: 'holz', amount: 30 }) {
 function place(s, type, x, y, now = 2000) {
   s.hand = type;
   s.handRarity = 'common';
-  s.handPlacementSlots = [[x, y]];
   return placeHand(s, x, y, now);
 }
 
@@ -27,8 +26,7 @@ test('only successfully played matching cards count, once per quest, and progres
   assert.ok(place(s, 'wald', 0, 0));
   assert.equal(s.quest.progress, 1);
   s.hand = 'wald';
-  s.handPlacementSlots = [[1, 0]];
-  assert.equal(placeHand(s, 2, 0, 2000), null);
+  assert.equal(placeHand(s, 0, 0, 2000), null);
   assert.equal(s.quest.progress, 1);
   const loaded = JSON.parse(JSON.stringify(s));
   assert.ok(place(loaded, 'wald', 1, 0));

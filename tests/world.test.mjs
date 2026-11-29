@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LAND_TYPES, START_DECK, START_LAND_TILES, EXPANSION_LAND_TILES, PLACEMENT_SHARE } from '../src/config.js';
-import { newState, addTile, availablePlacementSlots, drawCard, inBounds, placeCells, placeHand, expandWorld, returnHand, migrateState, shuffleDeck } from '../src/logic.js';
+import { LAND_TYPES, START_DECK, START_LAND_TILES, EXPANSION_LAND_TILES, RARITY } from '../src/config.js';
+import { newState, addTile, availablePlacementSlots, drawCard, inBounds, placeCells, placeHand, expandWorld, returnHand, migrateState, moveTile, undoMove, shuffleDeck, tileProduction, updateProduction, useJoker } from '../src/logic.js';
 
 test('new worlds spawn random landscape anywhere without replacing start buildings', t => {
   let seed = 42;
@@ -24,7 +24,7 @@ test('new worlds spawn random landscape anywhere without replacing start buildin
   assert.equal(state.tiles['56,56'].owner, 'bot');
 });
 
-test('placement accepts only selected free cells within the world', () => {
+test('placement accepts any free cell within the player territory', () => {
   const state = newState();
   state.tiles = {};
   addTile(state, 'feld', 3, 0);
@@ -33,8 +33,7 @@ test('placement accepts only selected free cells within the world', () => {
   assert.ok(!placeCells(state).some(([x, y]) => x === 4 && y === 0));
   assert.equal(placeHand(state, 4, 0), null);
   assert.equal(placeHand(state, 3, 0), null);
-  const unavailable = placeCells(state).find(([x, y]) => !state.handPlacementSlots.some(([a, b]) => a === x && b === y));
-  assert.equal(placeHand(state, ...unavailable), null);
+  assert.deepEqual(availablePlacementSlots(state), placeCells(state));
   const gold = state.gold;
   const [x, y] = availablePlacementSlots(state)[0];
   assert.ok(placeHand(state, x, y));
@@ -63,8 +62,8 @@ test('expansion costs gold once and adds landscape only in the new area', () => 
   assert.equal(expandWorld(state), false);
 });
 
-test('rarity determines the number of randomly selected free cells, with at least one', () => {
-  for (const [rarity, share] of Object.entries(PLACEMENT_SHARE)) {
+test('every rarity can use all free cells, including the last one', () => {
+  for (const rarity of Object.keys(RARITY)) {
     const state = newState();
     state.tiles = {};
     addTile(state, 'haus', 0, 0);
@@ -72,7 +71,7 @@ test('rarity determines the number of randomly selected free cells, with at leas
     state.deckRarities = [rarity];
     drawCard(state);
     const slots = availablePlacementSlots(state);
-    assert.equal(slots.length, Math.ceil(63 * share));
+    assert.equal(slots.length, 63);
     assert.equal(new Set(slots.map(cell => cell.join(','))).size, slots.length);
     assert.ok(slots.every(([x, y]) => inBounds(8, x, y) && !state.tiles[`${x},${y}`]));
     assert.ok(slots.some(([x, y]) => Math.abs(x) > 1 || Math.abs(y) > 1));
@@ -134,17 +133,34 @@ test('special slots avoid the start area and raise placed card rarity once', () 
   assert.deepEqual(state.specialSlots, {});
 });
 
-test('chosen fields survive reload, rejected placements, returning and shuffling', () => {
+test('legacy saved placement restrictions are removed without changing hand or deck rarities', () => {
   const s = newState();
-  s.deck = ['haus', 'feld'];
-  s.deckRarities = ['common', 'rare'];
-  s.deckPlacementSlots = [null, null];
-  drawCard(s);
-  const chosen = structuredClone(s.handPlacementSlots);
-  assert.equal(placeHand(s, 100, 100), null);
+  s.tiles = {};
+  s.deck = ['feld'];
+  s.deckRarities = ['rare'];
+  s.deckPlacementSlots = [[[0, 0]]];
+  s.hand = 'haus';
+  s.handRarity = 'epic';
+  s.handPlacementSlots = [[1, 0]];
   const loaded = JSON.parse(JSON.stringify(s));
   migrateState(loaded);
-  assert.deepEqual(loaded.handPlacementSlots, chosen);
+  assert.equal(loaded.handPlacementSlots, undefined);
+  assert.equal(loaded.deckPlacementSlots, undefined);
+  assert.equal(loaded.handRarity, 'epic');
+  assert.deepEqual(loaded.deckRarities, ['rare']);
+  assert.ok(placeHand(loaded, 0, 0));
+  assert.equal(loaded.tiles['0,0'].rarity, 'epic');
+  drawCard(loaded);
+  assert.equal(loaded.handRarity, 'rare');
+  assert.equal(migrateState(loaded), false);
+});
+
+test('free placement remains available after returning a card and shuffling', () => {
+  const loaded = newState();
+  loaded.tiles = {};
+  loaded.deck = ['haus', 'feld'];
+  loaded.deckRarities = ['common', 'rare'];
+  drawCard(loaded);
   assert.equal(returnHand(loaded), true);
   assert.equal(shuffleDeck(loaded), true);
   while (loaded.deck[0] !== 'haus') {
@@ -152,24 +168,10 @@ test('chosen fields survive reload, rejected placements, returning and shuffling
     returnHand(loaded);
   }
   drawCard(loaded);
-  assert.deepEqual(loaded.handPlacementSlots, chosen);
-  const [x, y] = chosen[0];
+  const [x, y] = availablePlacementSlots(loaded)[0];
   addTile(loaded, 'banditen', x, y);
   assert.equal(placeHand(loaded, x, y), null);
-  assert.deepEqual(loaded.handPlacementSlots, chosen);
-});
-
-test('older saves with a tile in hand receive one persistent set of choices', () => {
-  const s = newState();
-  s.hand = 'wald';
-  s.handRarity = 'rare';
-  delete s.handPlacementSlots;
-  delete s.deckPlacementSlots;
-  assert.equal(migrateState(s), true);
-  const chosen = structuredClone(s.handPlacementSlots);
-  assert.equal(chosen.length, Math.ceil(placeCells(s).length * PLACEMENT_SHARE.rare));
-  assert.equal(migrateState(s), false);
-  assert.deepEqual(s.handPlacementSlots, chosen);
+  assert.ok(placeHand(loaded, ...availablePlacementSlots(loaded)[0]));
 });
 
 test('expanding adds special slots only in the new area', () => {
@@ -180,4 +182,54 @@ test('expanding adds special slots only in the new area', () => {
   const added = Object.keys(state.specialSlots).filter(slot => !before[slot]);
   assert.ok(added.length > 0);
   for (const slot of added) assert.ok(!inBounds(8, ...slot.split(',').map(Number)));
+});
+
+test('fertile soil joker targets only free fields and persists with existing special slots', () => {
+  const s = newState();
+  s.tiles = {};
+  s.specialSlots = { '0,0': true };
+  s.quest = { id: 'joker', progress: 0, endsAt: Date.now() + 60000, reward: { resource: 'holz', amount: 30 } };
+  addTile(s, 'feld', 1, 0);
+  s.deck = ['joker_fruchtboden'];
+  assert.equal(drawCard(s), 'joker_fruchtboden');
+  for (const [x, y] of [[1, 0], [4, 0], [0.5, 0]]) assert.equal(useJoker(s, x, y), null);
+  assert.equal(s.hand, 'joker_fruchtboden');
+  assert.equal(useJoker(s, 0, 0).kind, 'fertile');
+  assert.equal(s.hand, null);
+  assert.equal(s.questLast.id, 'joker');
+  assert.equal(s.specialSlots['0,0'], true);
+  const loaded = JSON.parse(JSON.stringify(s));
+  migrateState(loaded);
+  assert.equal(loaded.fertileFields['0,0'], true);
+  loaded.hand = 'joker_fruchtboden';
+  assert.equal(useJoker(loaded, 0, 0), null);
+  assert.equal(loaded.hand, 'joker_fruchtboden');
+});
+
+test('fertile ground boosts windmills in normal and emergency production and stays with the field', () => {
+  const s = newState();
+  s.tiles = {};
+  s.specialSlots = {};
+  s.fertileFields = { '0,0': true };
+  s.resources.korn = 0;
+  s.gold = 300;
+  const mill = addTile(s, 'windmuehle', 0, 0);
+  const first = addTile(s, 'feld', 1, 0);
+  assert.equal(tileProduction(s, mill).base.korn + tileProduction(s, mill).bonus.korn, 1.25);
+  addTile(s, 'feld', 1, 1, 'rare');
+  assert.equal(tileProduction(s, mill).base.korn + tileProduction(s, mill).bonus.korn, 7.5);
+  s.productionAt = 0;
+  updateProduction(s, 30000);
+  assert.equal(s.resources.korn, 22.5);
+  const move = moveTile(s, mill, -1, 0);
+  assert.equal(tileProduction(s, mill).base.korn + tileProduction(s, mill).bonus.korn, 1);
+  assert.equal(s.fertileFields['0,0'], true);
+  assert.equal(undoMove(s, move), true);
+  assert.equal(tileProduction(s, mill).base.korn + tileProduction(s, mill).bonus.korn, 7.5);
+  s.hand = 'joker_loeschen';
+  assert.equal(useJoker(s, 0, 0).kind, 'deleted');
+  assert.equal(s.fertileFields['0,0'], true);
+  assert.equal(tileProduction(s, first).base.korn, 0);
+  addTile(s, 'banditen', 0, 0);
+  assert.equal(s.fertileFields['0,0'], true);
 });

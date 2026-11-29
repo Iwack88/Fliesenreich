@@ -5,6 +5,7 @@ export const START_GOLD = 100;
 export const DELETE_CARD_REWARD = 10; // Gold fürs Löschen der nächsten Karte
 export const FORTIFY_COST = 1;
 export const WEAPON_IRON_COST = 5;
+export const FERTILE_BONUS = 0.25;
 export const UNDELETABLE_CARDS = ['banditen', 'banditen_niete', 'berge', 'gras', 'wasser', 'erde', 'rathaus'];
 export const SHUFFLE_COST = 5; // Gold pro Shuffle
 export const START_SIZE = 8;
@@ -27,7 +28,6 @@ export const SWAP_COST = 50;
 export const FREE_MOVE_JOKER = 5;
 export const INSTANT_JOKERS = ['joker_banditenzeit', 'joker_banditenschwaeche', 'joker_shop', 'joker_freizug', 'joker_quest'];
 export const LAND_TYPES = ['gras', 'erde', 'wasser', 'berge'];
-export const PLACEMENT_SHARE = { common: 0.1, uncommon: 0.2, rare: 0.35, epic: 0.5 };
 
 // Start-Deck (Karten pro Typ, wird beim ersten Start gemischt).
 export const START_DECK = { gras: 1, erde: 1, wasser: 1, berge: 1, wald: 2, feld: 2, holzfaeller: 1, windmuehle: 1, lagerhalle: 1, joker_loeschen: 1, joker_verwandeln: 1 };
@@ -99,7 +99,7 @@ export const PACKS = {
   joker: {
     name: 'Joker-Pack', cost: { werkzeug: 100, gold: 350 }, duration: 8 * 60000,
     extraChance: 0.4, hazardChance: 0,
-    weights: { joker_loeschen: 1, joker_verwandeln: 1, joker_schutz: 1, joker_banditenzeit: 1, joker_banditenschwaeche: 1, joker_shop: 1, joker_freizug: 1, joker_quest: 1 },
+    weights: { joker_loeschen: 1, joker_verwandeln: 1, joker_schutz: 1, joker_banditenzeit: 1, joker_banditenschwaeche: 1, joker_shop: 1, joker_freizug: 1, joker_quest: 1, joker_fruchtboden: 1 },
   },
 };
 
@@ -147,6 +147,7 @@ export const JOKERS = {
   joker_shop: { name: 'Shop-Refresh-Joker', icon: '🔄', color: '#b88bdb', rarity: 'rare' },
   joker_freizug: { name: 'Freizug-Joker', icon: '🧭', color: '#b88bdb', rarity: 'rare' },
   joker_quest: { name: 'Quest-Joker', icon: '📜', color: '#b88bdb', rarity: 'rare' },
+  joker_fruchtboden: { name: 'Fruchtboden-Joker', icon: '🌾', color: '#b88bdb', rarity: 'rare' },
 };
 
 export const HAZARDS = {

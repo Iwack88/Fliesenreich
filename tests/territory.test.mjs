@@ -72,8 +72,7 @@ test('card placement and movement cannot cross the player boundary', () => {
   assert.equal(moveTile(s, tile, 4, 0), null);
   s.deck = ['feld'];
   drawCard(s);
-  assert.ok(s.handPlacementSlots.every(([x, y]) => inPlayerTerritory(s, x, y)));
-  s.handPlacementSlots.push([4, 0], [s.bot.x, s.bot.y]);
+  assert.ok(placeHand(s, s.bot.x, s.bot.y) === null);
   assert.equal(placeHand(s, 4, 0), null);
   assert.equal(placeHand(s, s.bot.x, s.bot.y), null);
 });

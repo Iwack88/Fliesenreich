@@ -1,4 +1,4 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_WEIGHTS, PLACEMENT_SHARE, START_LAND_TILES, EXPANSION_LAND_TILES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, BOT_START, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, MAX_CRAFT_JOBS } from './config.js?v=42';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_WEIGHTS, START_LAND_TILES, EXPANSION_LAND_TILES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, FERTILE_BONUS, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, BOT_START, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, MAX_CRAFT_JOBS } from './config.js?v=43';
 
 const key = (x, y) => `${x},${y}`;
 export const DIRS4 = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -24,16 +24,12 @@ function ensureDeckRarities(s) {
   if (!Array.isArray(s.deckRarities) || s.deckRarities.length !== s.deck.length) {
     s.deckRarities = s.deck.map(baseRarity);
   }
-  if (!Array.isArray(s.deckPlacementSlots) || s.deckPlacementSlots.length !== s.deck.length) {
-    s.deckPlacementSlots = s.deck.map(() => null);
-  }
 }
 
 function addCards(s, cards) {
   ensureDeckRarities(s);
   s.deck.push(...cards);
   s.deckRarities.push(...cards.map(rollRarity));
-  s.deckPlacementSlots.push(...cards.map(() => null));
 }
 
 function shuffled(arr) {
@@ -48,10 +44,10 @@ function shuffled(arr) {
 export function newState() {
   const s = { gold: START_GOLD, resources: { ...START_RESOURCES }, research: { completed: false, endsAt: null }, productionAt: Date.now(), banditElapsed: 0, packs: {}, crafting: [], size: WORLD_SIZE, influenceSize: START_SIZE, playerOrigin: { x: -START_SIZE / 2, y: -START_SIZE / 2 }, bot: { ...BOT_START }, nextId: 1, tiles: {}, hand: null, deck: shuffled(Object.entries(START_DECK).flatMap(([id, n]) => Array(n).fill(id))) };
   s.deckRarities = s.deck.map(rollRarity);
-  s.deckPlacementSlots = s.deck.map(() => null);
   s.shop = { elapsed: 0, round: 0, offers: [] };
   refreshShop(s);
   s.protectedFields = {};
+  s.fertileFields = {};
   const startX = s.playerOrigin.x + START_SIZE / 2;
   const startY = s.playerOrigin.y + START_SIZE / 2;
   addTile(s, START_TILE, startX, startY);
@@ -147,6 +143,18 @@ export function migrateState(s, now = Date.now()) {
     s.protectedFields = {};
     changed = true;
   }
+  if (!s.fertileFields) {
+    s.fertileFields = {};
+    changed = true;
+  }
+  if ('handPlacementSlots' in s) {
+    delete s.handPlacementSlots;
+    changed = true;
+  }
+  if ('deckPlacementSlots' in s) {
+    delete s.deckPlacementSlots;
+    changed = true;
+  }
   if (!s.specialSlots) {
     s.specialSlots = {};
     addSpecialSlots(s);
@@ -223,14 +231,6 @@ export function migrateState(s, now = Date.now()) {
   }
   if (s.hand && !s.handRarity) {
     s.handRarity = baseRarity(s.hand);
-    changed = true;
-  }
-  if (!Array.isArray(s.deckPlacementSlots) || s.deckPlacementSlots.length !== s.deck.length) {
-    s.deckPlacementSlots = s.deck.map(() => null);
-    changed = true;
-  }
-  if (TILES[s.hand] && s.hand !== 'banditen' && !Array.isArray(s.handPlacementSlots)) {
-    s.handPlacementSlots = choosePlacementSlots(s, s.handRarity);
     changed = true;
   }
   return planBandits(s) || changed;
@@ -324,15 +324,9 @@ export function placeCells(s) {
   return cells;
 }
 
-function choosePlacementSlots(s, rarity) {
-  const free = placeCells(s);
-  const count = free.length ? Math.max(1, Math.ceil(free.length * PLACEMENT_SHARE[rarity])) : 0;
-  return shuffled(free).slice(0, count);
-}
-
 export function availablePlacementSlots(s) {
-  if (!TILES[s.hand] || s.hand === 'banditen' || !Array.isArray(s.handPlacementSlots)) return [];
-  return s.handPlacementSlots.filter(([x, y]) => inPlayerTerritory(s, x, y) && !tileAt(s, x, y));
+  if (!TILES[s.hand] || s.hand === 'banditen') return [];
+  return placeCells(s);
 }
 
 function pickWeighted(entries) {
@@ -399,7 +393,6 @@ export function drawCard(s, now = Date.now()) {
   ensureDeckRarities(s);
   const card = s.deck.shift();
   const rarity = s.deckRarities.shift();
-  const slots = s.deckPlacementSlots.shift();
   if (card === 'joker_banditenzeit') { s.banditElapsed = 0; s.handRarity = null; }
   else if (card === 'joker_banditenschwaeche') {
     for (const tile of Object.values(s.tiles)) if (tile.type === 'banditen') tile.charges = 1;
@@ -414,7 +407,6 @@ export function drawCard(s, now = Date.now()) {
   else {
     s.hand = card;
     s.handRarity = rarity;
-    if (TILES[card] && card !== 'banditen') s.handPlacementSlots = slots?.length ? slots : choosePlacementSlots(s, rarity);
   }
   if (JOKERS[card] && !s.hand && card !== 'joker_quest') recordQuestEvent(s, 'joker', now);
   return card;
@@ -425,10 +417,8 @@ export function returnHand(s) {
   ensureDeckRarities(s);
   s.deck.push(s.hand);
   s.deckRarities.push(s.handRarity || baseRarity(s.hand));
-  s.deckPlacementSlots.push(s.handPlacementSlots || null);
   s.hand = null;
   s.handRarity = null;
-  delete s.handPlacementSlots;
   return true;
 }
 
@@ -440,7 +430,6 @@ export function deleteNextCard(s) {
   ensureDeckRarities(s);
   const card = s.deck.shift();
   s.deckRarities.shift();
-  s.deckPlacementSlots.shift();
   s.gold = Math.max(s.gold, Math.min(s.gold + DELETE_CARD_REWARD, storageCapacity(s).gold));
   return card;
 }
@@ -449,10 +438,9 @@ export function shuffleDeck(s) {
   if (s.gold < SHUFFLE_COST || s.deck.length < 2) return false;
   s.gold -= SHUFFLE_COST;
   ensureDeckRarities(s);
-  const cards = shuffled(s.deck.map((type, i) => ({ type, rarity: s.deckRarities[i], slots: s.deckPlacementSlots[i] })));
+  const cards = shuffled(s.deck.map((type, i) => ({ type, rarity: s.deckRarities[i] })));
   s.deck = cards.map(card => card.type);
   s.deckRarities = cards.map(card => card.rarity);
-  s.deckPlacementSlots = cards.map(card => card.slots);
   return true;
 }
 
@@ -466,7 +454,6 @@ export function placeHand(s, x, y, now = Date.now()) {
   planBandits(s);
   s.hand = null;
   s.handRarity = null;
-  delete s.handPlacementSlots;
   recordQuestEvent(s, 'place', now, tile);
   return { tile, cleared: 0, special, pairs: partnersOf(s, tile).map(o => ({ tile: o, value: pairValue(tile, o) })) };
 }
@@ -634,6 +621,15 @@ export function partnersOf(s, tile) {
 export function useJoker(s, x, y, now = Date.now()) {
   const tile = tileAt(s, x, y);
   if (!inPlayerTerritory(s, x, y) || tile?.owner === 'bot') return null;
+  if (s.hand === 'joker_fruchtboden') {
+    if (!Number.isInteger(x) || !Number.isInteger(y) || tile || s.fertileFields?.[key(x, y)]) return null;
+    s.fertileFields ||= {};
+    s.fertileFields[key(x, y)] = true;
+    s.hand = null;
+    s.handRarity = null;
+    recordQuestEvent(s, 'joker', now);
+    return { kind: 'fertile', x, y };
+  }
   if (s.hand === 'joker_schutz') {
     if (!Number.isInteger(x) || !Number.isInteger(y) || !inWorld(s, x, y) ||
         tile?.type === 'banditen' || s.protectedFields?.[key(x, y)]) return null;
@@ -694,7 +690,10 @@ export function tileProduction(s, tile) {
     } else {
       base[chain.resource] = SUPPLIER_OUTPUT * strength * required * (chain.emergencyRate ?? EMERGENCY_RATE);
     }
-    return { base, bonus, supply: { supplier: chain.supplier, count: suppliers.length, required, active } };
+    const soilBonus = tile.type === 'windmuehle' && s.fertileFields?.[key(tile.x, tile.y)]
+      ? (base.korn + bonus.korn) * FERTILE_BONUS : 0;
+    bonus.korn += soilBonus;
+    return { base, bonus, supply: { supplier: chain.supplier, count: suppliers.length, required, active }, ...(soilBonus ? { soilBonus } : {}) };
   }
   if (tile.type === 'rathaus') {
     base.gold = TOWN_HALL_OUTPUT.gold;
