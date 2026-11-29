@@ -1,0 +1,157 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DECK_CAPACITY } from '../src/config.js';
+import { addTile, buyShopCard, cardCount, canDeleteCard, deleteNextCard, drawCard, migrateState, newState, openPack, returnHand } from '../src/logic.js';
+
+test('any chosen card can be played or returned without losing its rarity', () => {
+  const s = newState();
+  s.deck = ['wald', 'feld', 'wald'];
+  s.deckRarities = ['common', 'rare', 'epic'];
+  assert.equal(drawCard(s, 1000, -1), null);
+  assert.equal(drawCard(s, 1000, 3), null);
+  assert.equal(drawCard(s, 1000, 2), 'wald');
+  assert.equal(s.handRarity, 'epic');
+  assert.deepEqual(s.deckRarities, ['common', 'rare']);
+  assert.equal(cardCount(s), 3);
+  assert.equal(drawCard(s, 1000, 0), null);
+  assert.equal(returnHand(s), true);
+  assert.deepEqual(s.deckRarities, ['common', 'rare', 'epic']);
+  assert.equal(canDeleteCard(s, 1), true);
+  assert.equal(deleteNextCard(s, 1), 'feld');
+  assert.deepEqual(s.deck, ['wald', 'wald']);
+  assert.deepEqual(s.deckRarities, ['common', 'epic']);
+});
+
+test('packs roll only once when blocked and count the selected card towards the limit', t => {
+  const s = newState();
+  s.deck = ['wald', 'wald', 'feld', 'feld', 'holzfaeller'];
+  s.deckRarities = Array(5).fill('common');
+  s.hand = 'windmuehle';
+  s.handRarity = 'rare';
+  s.packs.natur = 1;
+  t.mock.method(Math, 'random', () => 0.99);
+  const blocked = openPack(s, 'natur');
+  assert.equal(blocked.status, 'full');
+  assert.equal(blocked.available, 0);
+  assert.equal(s.packs.natur, 1);
+  const rolled = structuredClone(s.pendingPacks.natur);
+  assert.equal(rolled.length, 2);
+  const loaded = JSON.parse(JSON.stringify(s));
+  migrateState(loaded);
+  loaded.deck.splice(0, 2);
+  loaded.deckRarities.splice(0, 2);
+  t.mock.restoreAll();
+  t.mock.method(Math, 'random', () => 0);
+  const opened = openPack(loaded, 'natur');
+  assert.equal(opened.status, 'opened');
+  assert.deepEqual(opened.cards, rolled);
+  assert.equal(cardCount(loaded), DECK_CAPACITY);
+  assert.equal(loaded.packs.natur, 0);
+  assert.equal(loaded.pendingPacks.natur, undefined);
+});
+
+test('pack hazards trigger immediately only on successful opening', () => {
+  const s = newState();
+  s.tiles = {};
+  s.deck = Array(5).fill('wald');
+  s.deckRarities = Array(5).fill('common');
+  s.packs.natur = 1;
+  s.pendingPacks = { natur: ['wald', 'feld', 'banditen_niete'] };
+  assert.equal(openPack(s, 'natur').status, 'full');
+  assert.equal(Object.values(s.tiles).filter(tile => tile.type === 'banditen').length, 0);
+  s.deck.pop();
+  s.deckRarities.pop();
+  const result = openPack(s, 'natur');
+  assert.equal(result.status, 'opened');
+  assert.equal(result.bandit.tile.type, 'banditen');
+  assert.equal(s.deck.includes('banditen_niete'), false);
+  assert.equal(cardCount(s), 6);
+  assert.equal(Object.values(s.tiles).filter(tile => tile.type === 'banditen').length, 1);
+});
+
+test('opening one pack clears its stored roll before the next pack of the same type', t => {
+  const s = newState();
+  s.deck = [];
+  s.deckRarities = [];
+  s.packs.natur = 2;
+  s.pendingPacks = { natur: ['wald', 'feld'] };
+  assert.equal(openPack(s, 'natur').status, 'opened');
+  assert.equal(s.packs.natur, 1);
+  assert.equal(s.pendingPacks.natur, undefined);
+  t.mock.method(Math, 'random', () => 0.99);
+  assert.equal(openPack(s, 'natur').status, 'opened');
+  assert.equal(s.packs.natur, 0);
+  assert.equal(s.deck.length, 4);
+});
+
+test('a pack with no possible bandit target stays closed and retains its roll', () => {
+  const s = newState();
+  s.size = 2;
+  delete s.playerOrigin;
+  s.tiles = {};
+  s.deck = [];
+  s.deckRarities = [];
+  s.packs.natur = 1;
+  s.pendingPacks = { natur: ['wald', 'feld', 'banditen_niete'] };
+  for (const x of [-1, 0]) for (const y of [-1, 0]) addTile(s, 'rathaus', x, y);
+  assert.equal(openPack(s, 'natur').status, 'blocked');
+  assert.equal(s.packs.natur, 1);
+  assert.deepEqual(s.pendingPacks.natur, ['wald', 'feld', 'banditen_niete']);
+  delete s.tiles['0,0'];
+  assert.equal(openPack(s, 'natur').status, 'opened');
+});
+
+test('shop enforces capacity, including the hand and legacy over-limit decks', () => {
+  const s = newState();
+  s.gold = 1000;
+  s.shop.offers = [{ card: 'haus', price: 60, bought: false }];
+  const round = s.shop.round;
+  assert.equal(buyShopCard(s, 'haus', round), false);
+  s.deck.push('haus');
+  s.deckRarities.push('common');
+  migrateState(s);
+  assert.equal(cardCount(s), 7);
+  assert.equal(buyShopCard(s, 'haus', round), false);
+  s.deck.splice(0, 2);
+  s.deckRarities.splice(0, 2);
+  s.hand = s.deck.pop();
+  s.handRarity = s.deckRarities.pop();
+  assert.equal(cardCount(s), 5);
+  assert.equal(buyShopCard(s, 'haus', round), true);
+  assert.equal(cardCount(s), 6);
+});
+
+test('shop bandit purchase is immediate and does not charge if it cannot spawn', () => {
+  const s = newState();
+  s.size = 2;
+  delete s.playerOrigin;
+  s.tiles = {};
+  s.deck = [];
+  s.deckRarities = [];
+  s.gold = 100;
+  s.shop.offers = [{ card: 'banditen_niete', price: 60, bought: false }];
+  for (const x of [-1, 0]) for (const y of [-1, 0]) addTile(s, 'rathaus', x, y);
+  assert.equal(buyShopCard(s, 'banditen_niete', s.shop.round), false);
+  assert.equal(s.gold, 100);
+  assert.equal(s.shop.offers[0].bought, false);
+  delete s.tiles['0,0'];
+  assert.equal(buyShopCard(s, 'banditen_niete', s.shop.round), true);
+  assert.equal(s.gold, 40);
+  assert.equal(s.tiles['0,0'].type, 'banditen');
+  assert.equal(s.deck.length, 0);
+});
+
+test('shop hazard charges before lost gold storage capacity is applied', () => {
+  const s = newState();
+  s.size = 2;
+  delete s.playerOrigin;
+  s.tiles = {};
+  s.deck = [];
+  s.deckRarities = [];
+  s.gold = 340;
+  s.shop.offers = [{ card: 'banditen_niete', price: 60, bought: false }];
+  for (const x of [-1, 0]) for (const y of [-1, 0]) addTile(s, 'rathaus', x, y);
+  addTile(s, 'goldlager', 0, 0);
+  assert.equal(buyShopCard(s, 'banditen_niete', s.shop.round), true);
+  assert.equal(s.gold, 280);
+});

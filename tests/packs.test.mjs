@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PACKS, LAND_TYPES, JOKERS } from '../src/config.js';
-import { openPack, packChances } from '../src/logic.js';
+import { newState, openPack, packChances } from '../src/logic.js';
 
 const isLand = id => LAND_TYPES.includes(id);
 
@@ -23,8 +23,11 @@ test('packs contain two value cards and at most one optional value card or hazar
     const rolls = [0, pack.hazardChance, pack.hazardChance + pack.extraChance, 0.99];
     for (const roll of rolls) {
       t.mock.method(Math, 'random', () => roll);
-      const state = { packs: { [id]: 1 }, deck: ['wasser'] };
-      const cards = openPack(state, id);
+      const state = newState();
+      state.packs = { [id]: 1 };
+      state.deck = ['wasser'];
+      const { cards, status, bandit } = openPack(state, id);
+      assert.equal(status, 'opened');
       t.mock.restoreAll();
       const values = cards.filter(card => card !== 'banditen_niete');
       const hazard = roll < pack.hazardChance;
@@ -33,7 +36,8 @@ test('packs contain two value cards and at most one optional value card or hazar
       assert.ok(values.every(card => pack.weights[card]));
       assert.equal(cards.filter(card => card === 'banditen_niete').length, hazard ? 1 : 0);
       assert.ok(cards.length <= 3);
-      assert.deepEqual(state.deck, ['wasser', ...cards]);
+      assert.deepEqual(state.deck, ['wasser', ...values]);
+      assert.equal(!!bandit, hazard);
       assert.equal(state.packs[id], 0);
     }
   }
@@ -47,8 +51,10 @@ test('landscape cards can be drawn from both landscape and explorer packs', t =>
     for (const [type, weight] of weights) {
       if (isLand(type)) {
         t.mock.method(Math, 'random', () => (before + weight / 2) / total);
-        const state = { packs: { [id]: 1 }, deck: [] };
-        assert.ok(openPack(state, id).includes(type));
+        const state = newState();
+        state.packs = { [id]: 1 };
+        state.deck = [];
+        assert.ok(openPack(state, id).cards.includes(type));
         t.mock.restoreAll();
       }
       before += weight;

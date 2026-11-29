@@ -1,5 +1,5 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, FERTILE_BONUS, START_SIZE, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=43';
-import { newState, migrateState, tileAt, worldOrigin, inPlayerTerritory, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, expandWorld, startResearch, openPack, packChances, cardCount, shuffleDeck, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=52';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, DELETE_CARD_REWARD, FORTIFY_COST, FERTILE_BONUS, START_SIZE, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=44';
+import { newState, migrateState, tileAt, worldOrigin, inPlayerTerritory, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, expandWorld, startResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=53';
 
 const SAVE_KEY = 'fliesenreich-save-v9';
 const TILE = 96;
@@ -521,13 +521,13 @@ function updatePanel() {
   if (hand) {
     panel.classList.remove('hidden');
     const blockedDelete = state.hand === 'joker_loeschen' && Object.keys(state.tiles).length <= 1;
-    $('btn-return-card').hidden = !JOKERS[state.hand] && !(TILES[state.hand] && availablePlacementSlots(state).length === 0);
+    $('btn-return-card').hidden = false;
     const message = blockedDelete ? 'Das letzte Tile kann nicht gelöscht werden.' :
       state.hand === 'joker_loeschen' ? 'Tile antippen, um es zu löschen' :
       state.hand === 'joker_verwandeln' ? 'Tile antippen, um es zufällig zu verwandeln' :
       state.hand === 'joker_schutz' ? 'Feld im eigenen Gebiet antippen, um es dauerhaft vor Banditen zu schützen' :
       state.hand === 'joker_fruchtboden' ? `Freies Feld antippen: Windmühlen darauf erzeugen ${FERTILE_BONUS * 100} % mehr Korn.` :
-      TILES[state.hand] ? (availablePlacementSlots(state).length ? 'Karte auf ein freies Feld im eigenen Gebiet ziehen oder Feld antippen.' : 'Kein Feld frei. Karte ans Deckende legen.') : '';
+      TILES[state.hand] ? (availablePlacementSlots(state).length ? 'Karte auf ein freies Feld im eigenen Gebiet ziehen oder Feld antippen.' : 'Kein Feld frei. Karte zurück ins Deck legen.') : '';
     $('panel-info').innerHTML = `<b>${hand.icon} ${hand.name}</b><br>${message}`;
   } else if (moveMode) {
     panel.classList.remove('hidden');
@@ -701,18 +701,16 @@ function cardArt(id) {
 }
 function renderQueue() {
   const heldTile = TILES[state.hand] && state.hand !== 'banditen';
-  const id = heldTile ? state.hand : state.deck[0];
-  const rarity = heldTile ? state.handRarity : state.deckRarities[0];
-  const key = `${id || 'empty'}:${rarity}:${state.deck.length}:${!!heldTile}`;
-  $('queue').disabled = !!state.hand && !heldTile || !state.hand && !state.deck.length;
-  $('btn-delete-card').disabled = !canDeleteCard(state);
+  const id = state.hand;
+  const rarity = state.handRarity;
+  const key = `${id || 'empty'}:${rarity}:${cardCount(state)}`;
   if (key === queueKey) return;
   queueKey = key;
   const card = CARDS[id];
-  $('queue').setAttribute('aria-label', card ? `${card.name}${TILES[id] ? `, ${RARITY[rarity].name}` : ''}${heldTile ? ', zum markierten Feld ziehen' : ' ziehen'}` : 'Deck leer');
+  $('queue').setAttribute('aria-label', `Deck öffnen, ${cardCount(state)} von ${DECK_CAPACITY} Karten${card ? `, ${card.name} ausgewählt` : ''}`);
   $('queue').innerHTML = card
-    ? `<span class="queue-label">${heldTile ? 'Ausgewählt' : `Deck · ${state.deck.length} Karten`}</span>${cardArt(id)}<b>${card.name}</b>${TILES[id] ? `<span class="rarity-label" style="color:${RARITY[rarity].color}">${RARITY[rarity].name}</span>` : ''}${INSTANT_JOKERS.includes(id) ? '<span>Wirkt sofort</span>' : TILES[id] ? '<span>Ziehen oder antippen</span>' : ''}`
-    : '<span class="queue-label">Deck leer</span>';
+    ? `<span class="queue-label">Deck · ${cardCount(state)}/${DECK_CAPACITY}</span>${cardArt(id)}<b>${card.name}</b>${TILES[id] ? `<span class="rarity-label" style="color:${RARITY[rarity].color}">${RARITY[rarity].name}</span>` : ''}<span>${heldTile ? 'Ziehen oder Deck öffnen' : 'Deck öffnen'}</span>`
+    : `<span class="queue-label">Deck · ${cardCount(state)}/${DECK_CAPACITY}</span><b>🎴 Karten wählen</b>`;
 }
 
 function updateHud() {
@@ -733,8 +731,6 @@ function updateHud() {
   $('ready-packs-count').textContent = readyPacks;
   $('ready-packs').setAttribute('aria-label', `${readyPacks} fertige Packs öffnen`);
   $('panel').classList.toggle('has-ready-packs', readyPacks > 0);
-  $('btn-shuffle-label').textContent = `${SHUFFLE_COST}🪙`;
-  $('btn-shuffle').disabled = state.gold < SHUFFLE_COST || state.deck.length < 2;
   const sale = shopStatus(state);
   $('btn-shop-label').textContent = `Shop ${formatTime(sale.remaining)}`;
   $('btn-shop').setAttribute('aria-label', `Shop, neue Angebote in ${formatTime(sale.remaining)}`);
@@ -757,10 +753,10 @@ function lossText(losses = {}) {
   return parts.length ? ` · Lagerverlust: ${parts.join(', ')}` : '';
 }
 
-function drawNextCard() {
+function drawNextCard(index) {
   syncBandits();
   syncProduction();
-  const card = drawCard(state);
+  const card = drawCard(state, Date.now(), index);
   if (!card) { toast(state.hand ? 'Erst die Karte einsetzen' : 'Keine Karten – stelle ein Pack her'); return; }
   moveMode = null;
   movePreview = null;
@@ -805,7 +801,7 @@ function drawNextCard() {
     refreshTargets();
     save();
     renderQueue();
-    if (!availablePlacementSlots(state).length) toast('Kein Feld frei – Karte ans Deckende legen');
+    if (!availablePlacementSlots(state).length) toast('Kein Feld frei – Karte zurück ins Deck legen');
     return;
   }
   if (HAZARDS[card]) {
@@ -818,7 +814,7 @@ function drawNextCard() {
     } else {
       returnHand(state);
       selected = null;
-      toast('Kein ungeschütztes Feld – Niete ans Deckende gelegt');
+      toast('Kein ungeschütztes Feld – Niete zurück ins Deck gelegt');
     }
     refreshTargets();
     save();
@@ -845,10 +841,8 @@ let cardDrag = null;
 let suppressQueueClick = false;
 const queue = $('queue');
 queue.addEventListener('pointerdown', e => {
-  if (e.button !== 0 || cardDrag || (!TILES[state.hand] && (state.hand || !TILES[state.deck[0]])) || state.hand === 'banditen') return;
+  if (e.button !== 0 || cardDrag || !TILES[state.hand] || state.hand === 'banditen') return;
   e.preventDefault();
-  if (!state.hand) drawNextCard();
-  if (!TILES[state.hand] || state.hand === 'banditen') return;
   queue.setPointerCapture(e.pointerId);
   cardDrag = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, ghost: null };
 });
@@ -870,9 +864,9 @@ function finishCardDrag(e, cancelled = false) {
   if (!cardDrag || cardDrag.pointerId !== e.pointerId) return;
   const { ghost } = cardDrag;
   cardDrag = null;
+  if (!ghost) return;
   suppressQueueClick = true;
   setTimeout(() => { suppressQueueClick = false; }, 0);
-  if (!ghost) return;
   let placed = false;
   if (!cancelled && document.elementFromPoint(e.clientX, e.clientY) === canvas) {
     syncBandits();
@@ -895,16 +889,16 @@ queue.addEventListener('lostpointercapture', e => finishCardDrag(e, true));
 
 $('queue').onclick = () => {
   if (suppressQueueClick) { suppressQueueClick = false; return; }
-  if (!state.hand) drawNextCard();
+  showDeck();
 };
 
 $('btn-return-card').onclick = () => {
-  if (!JOKERS[state.hand] && !(TILES[state.hand] && !availablePlacementSlots(state).length)) return;
+  if (!state.hand) return;
   returnHand(state);
   refreshTargets();
   save();
   renderQueue();
-  toast('Karte ans Deckende gelegt');
+  toast('Karte zurück ins Deck gelegt');
 };
 
 let overlayView = '';
@@ -1092,6 +1086,10 @@ function updateWarehouse() {
 function showInventory() {
   const body = openOverlay(`Inventar & Deck (${cardCount(state)} Karten)`, 'inventory');
   body.innerHTML = '';
+  const capacity = document.createElement('div');
+  capacity.className = 'pack-chances deck-capacity';
+  capacity.textContent = `Deck: ${cardCount(state)}/${DECK_CAPACITY} Karten einschließlich ausgewählter Karte.`;
+  body.appendChild(capacity);
   const packTitle = document.createElement('h3');
   packTitle.className = 'section-title';
   packTitle.textContent = 'Fertige Packs';
@@ -1106,38 +1104,89 @@ function showInventory() {
     const row = document.createElement('div');
     row.className = 'pack';
     const name = id === 'starthilfe' ? 'Starthilfe-Pack' : PACKS[id].name;
-    row.innerHTML = `<span>📦 ${name} ×${count}</span>`;
+    const needed = state.pendingPacks?.[id]?.filter(card => card !== 'banditen_niete').length;
+    const available = Math.max(0, DECK_CAPACITY - cardCount(state));
+    row.innerHTML = `<span>📦 ${name} ×${count}${needed > available ? `<br>Benötigt ${needed} freie Plätze, verfügbar: ${available}.` : ''}</span>`;
     const btn = document.createElement('button');
     btn.textContent = 'Öffnen';
     btn.onclick = () => {
-      const cards = openPack(state, id);
-      if (!cards) { toast('Pack nicht verfügbar'); return; }
+      syncBandits();
+      syncProduction();
+      const result = openPack(state, id);
+      if (!result) { toast('Pack nicht verfügbar'); return; }
       save();
       showInventory();
-      toast(`Erhalten: ${cards.map(card => CARDS[card].name).join(', ')}`);
+      if (result.status === 'full') {
+        toast(`Pack benötigt ${result.needed} freie Plätze, verfügbar: ${result.available}`);
+      } else if (result.status === 'blocked') {
+        toast('Pack bleibt geschlossen: Kein ungeschütztes Feld für Banditen');
+      } else {
+        refreshTargets();
+        toast(`Erhalten: ${result.cards.map(card => CARDS[card].name).join(', ')}${result.bandit ? ' · Banditen erschienen!' + lossText(result.bandit.losses) : ''}`);
+      }
     };
     row.appendChild(btn);
     body.appendChild(row);
   }
-  const deckTitle = document.createElement('h3');
-  deckTitle.className = 'section-title';
-  deckTitle.textContent = 'Deck – Reihenfolge der Ziehung';
-  body.appendChild(deckTitle);
-  const rarityInfo = document.createElement('div');
-  rarityInfo.className = 'pack-chances';
-  rarityInfo.textContent = 'Tile-Seltenheit: Common weiß 70 % · Uncommon grün 20 % · Rare blau 8 % · Epic lila 2 %. Höhere Stufen verstärken die Wirkung.';
-  body.appendChild(rarityInfo);
+  const deckButton = document.createElement('button');
+  deckButton.textContent = '🎴 Deck öffnen';
+  deckButton.onclick = showDeck;
+  body.appendChild(deckButton);
+}
+
+function showDeck() {
+  const body = openOverlay(`Deck (${cardCount(state)}/${DECK_CAPACITY})`, 'deck');
+  body.innerHTML = '';
+  const hint = document.createElement('div');
+  hint.className = 'pack-chances deck-capacity';
+  hint.textContent = 'Wähle eine Karte. Eine ausgewählte Karte zählt zum Decklimit und kann zurückgelegt werden.';
+  body.appendChild(hint);
+  if (state.hand) {
+    const held = document.createElement('div');
+    held.className = 'pack';
+    held.textContent = `Ausgewählt: ${CARDS[state.hand].name}`;
+    const back = document.createElement('button');
+    back.textContent = 'Zurück ins Deck';
+    back.onclick = () => {
+      returnHand(state);
+      refreshTargets();
+      save();
+      showDeck();
+    };
+    held.appendChild(back);
+    body.appendChild(held);
+  }
   if (!state.deck.length) {
     const empty = document.createElement('div');
-    empty.textContent = 'Keine Karten im Deck.';
+    empty.textContent = 'Keine weiteren Karten im Deck.';
     body.appendChild(empty);
   }
   state.deck.forEach((id, i) => {
-    const d = CARDS[id];
     const rarity = state.deckRarities[i];
     const el = document.createElement('div');
     el.className = `card ${rarity}`;
-    el.innerHTML = `<span class="card-number">#${i + 1}</span>${cardArt(id)}<b class="card-name">${d.name}</b><span class="card-rarity">${RARITY[rarity].name}</span>${INSTANT_JOKERS.includes(id) ? '<span class="card-effect">Wirkt sofort</span>' : TILES[id] ? '<span class="card-effect">Auf markiertes Feld platzieren</span>' : ''}`;
+    el.innerHTML = `${cardArt(id)}<b class="card-name">${CARDS[id].name}</b><span class="card-rarity">${RARITY[rarity].name}</span>${INSTANT_JOKERS.includes(id) || HAZARDS[id] ? '<span class="card-effect">Wirkt bei Auswahl sofort</span>' : ''}`;
+    const play = document.createElement('button');
+    play.className = 'deck-card-action';
+    play.textContent = 'Wählen';
+    play.disabled = !!state.hand;
+    play.setAttribute('aria-label', `${CARDS[id].name} auswählen`);
+    play.onclick = () => { closeOverlay(); drawNextCard(i); };
+    el.appendChild(play);
+    if (canDeleteCard(state, i)) {
+      const remove = document.createElement('button');
+      remove.className = 'deck-card-action deck-card-delete';
+      remove.textContent = `🗑️ +${DELETE_CARD_REWARD}🪙`;
+      remove.setAttribute('aria-label', `${CARDS[id].name} löschen`);
+      remove.onclick = () => {
+        const card = deleteNextCard(state, i);
+        if (!card) { toast('Diese Karte kann nicht gelöscht werden'); showDeck(); return; }
+        save();
+        showDeck();
+        toast(`${CARDS[card].name} gelöscht · +${DELETE_CARD_REWARD} ${GOLD_ICON}`);
+      };
+      el.appendChild(remove);
+    }
     body.appendChild(el);
   });
 }
@@ -1164,10 +1213,15 @@ function showShop() {
       button.onclick = () => {
         syncBandits();
         syncProduction();
-        if (!buyShopCard(state, offer.card, round)) { toast('Kauf nicht möglich: Angebot erneuert, ausverkauft oder zu wenig Gold'); updateShopView(); return; }
+        const before = HAZARDS[offer.card] ? { gold: state.gold, ...state.resources } : null;
+        if (!buyShopCard(state, offer.card, round)) { toast('Kauf nicht möglich: Deck voll, Angebot erneuert, zu wenig Gold oder kein Banditenziel'); updateShopView(); return; }
+        refreshTargets();
         save();
         showShop();
-        toast(`${card.name} gekauft – im Inventar am Deckende`);
+        const losses = before && Object.fromEntries(Object.entries(before).map(([id, amount]) => [
+          id, amount - (id === 'gold' ? offer.price + state.gold : state.resources[id])
+        ]).filter(([, amount]) => amount > 0));
+        toast(before ? `Banditen-Niete gekauft · ein Camp ist erschienen!${lossText(losses)}` : `${card.name} gekauft – im Deck`);
       };
       row.appendChild(button);
       body.appendChild(row);
@@ -1213,12 +1267,12 @@ function updateShopView() {
     $('overlay-box').scrollTop = scroll;
     return;
   }
-  $('shop-sale-status').textContent = `Shop dauerhaft geöffnet · neue Angebote in ${formatTime(sale.remaining)} aktiver Spielzeit. ${SHOP_DISCOUNT * 100} % Rabatt; jede Karte einmal verfügbar.`;
+  $('shop-sale-status').textContent = `Shop dauerhaft geöffnet · neue Angebote in ${formatTime(sale.remaining)} aktiver Spielzeit. ${SHOP_DISCOUNT * 100} % Rabatt; jede Karte einmal verfügbar. Deck: ${cardCount(state)}/${DECK_CAPACITY}${cardCount(state) >= DECK_CAPACITY ? ' · Deck voll, erst eine Karte einsetzen oder löschen.' : ''}`;
   for (const offer of state.shop.offers) {
     const button = document.querySelector(`[data-shop-card="${offer.card}"]`);
     if (!button) continue;
     button.textContent = offer.bought ? 'Ausverkauft' : `Kaufen · ${offer.price} ${GOLD_ICON}`;
-    button.disabled = !sale.open || offer.bought || state.gold < offer.price;
+    button.disabled = !sale.open || offer.bought || state.gold < offer.price || cardCount(state) >= DECK_CAPACITY;
   }
   const first = document.querySelector(`[data-expansion="${EXPANDED_SIZE}"]`);
   if (first) first.disabled = state.gold < EXPANSION_COST;
@@ -1576,7 +1630,7 @@ const CARD_DESCRIPTIONS = {
   eisenschmelze: 'Braucht mindestens zwei angrenzende Eisenminen. Produziert je Mine 2 Eisen × eigene Seltenheitsstufe pro Tick, plus Seltenheitsbonus der Minen. Ohne zwei Minen keine Produktion.',
   waffenschmiede: 'Verarbeitet Eisen aus dem gemeinsamen Lager. Für 5 Eisen entsteht eine Waffe, bis zu einer Waffe je eigener Seltenheitsstufe pro Tick. Bei vollem Waffenlager wird kein Eisen verbraucht.',
   wachturm: 'Der Turm ist selbst geschützt und unbeweglich. Im Info-Panel kann kostenlos der Schutz für direkt angrenzende Tiles aktiviert werden, auch diagonal und unabhängig von der Seltenheit. Dabei werden Camps vertrieben. Verstärkte Tiles bleiben dauerhaft geschützt und unbeweglich, auch wenn der Turm entfernt wird.',
-  joker_loeschen: 'Entfernt ein angetipptes Tile ohne Rückzahlung. Nicht möglich bei Banditencamps, dem letzten Tile oder dem letzten Rathaus. Kann ans Deckende gelegt werden.',
+  joker_loeschen: 'Entfernt ein angetipptes Tile ohne Rückzahlung. Nicht möglich bei Banditencamps, dem letzten Tile oder dem letzten Rathaus. Kann zurück ins Deck gelegt werden.',
   joker_verwandeln: 'Verwandelt ein angetipptes Tile zufällig in einen anderen Tile-Typ außer Banditencamps. Die Seltenheit bleibt erhalten. Gleiche Einschränkungen wie beim Lösch-Joker.',
   joker_schutz: 'Schützt ein freies oder belegtes Feld dauerhaft vor Banditen, auch wenn sich das Tile darauf später ändert. Nicht auf Banditencamps oder bereits dauerhaft geschützten Feldern.',
   joker_banditenzeit: `Wirkt sofort beim Ziehen: Setzt den Banditen-Countdown auf ${formatTime(BANDIT_INTERVAL)} zurück. Angekündigte Ziele bleiben erhalten.`,
@@ -1585,7 +1639,7 @@ const CARD_DESCRIPTIONS = {
   joker_freizug: 'Wirkt sofort beim Ziehen: Gibt 5 Freizüge. Jeder Zug – egal wie weit – oder jeder Tausch verbraucht dann einen Freizug statt Gold.',
   joker_quest: 'Wirkt sofort beim Ziehen: Schließt die aktuelle Quest mit ihrer Belohnung ab. Danach beginnt eine neue Quest.',
   joker_fruchtboden: `Verwandelt ein freies Feld im eigenen Gebiet dauerhaft in fruchtbaren Boden. Eine Windmühle darauf produziert ${FERTILE_BONUS * 100} % mehr Korn, auch im Notbetrieb.`,
-  banditen_niete: `Erscheint beim Ziehen als Banditencamp mit ${BANDIT_CHARGES} Aufladungen. Pro Banditen-Tick wird eine verbraucht; danach verschwindet das Camp. Angrenzende Tiles sind unbeweglich.`,
+  banditen_niete: `Erscheint beim Öffnen eines Packs oder beim Kauf sofort als Banditencamp mit ${BANDIT_CHARGES} Aufladungen. Alte Deckkarten lösen bei Auswahl aus. Pro Banditen-Tick wird eine Aufladung verbraucht; danach verschwindet das Camp. Angrenzende Tiles sind unbeweglich.`,
 };
 
 function catalogCategory(id) {
@@ -1706,17 +1760,6 @@ $('btn-locks').onclick = () => {
   localStorage.setItem(LOCKS_KEY, String(showLocks));
   $('btn-locks').setAttribute('aria-pressed', String(showLocks));
 };
-$('btn-delete-card').onclick = () => {
-  const name = CARDS[state.deck[0]]?.name;
-  const card = deleteNextCard(state);
-  if (!card) { toast('Diese Karte kann nicht gelöscht werden'); return; }
-  toast(`${name} gelöscht · +${DELETE_CARD_REWARD} ${GOLD_ICON}`);
-  save();
-};
-$('btn-shuffle').onclick = () => {
-  if (shuffleDeck(state)) { toast('Deck gemischt'); save(); } else toast(`Shuffle kostet ${SHUFFLE_COST} 🪙`);
-};
-
 // ---------- Zeichnen ----------
 const DEFAULT_GROUND = '#9caf73';
 

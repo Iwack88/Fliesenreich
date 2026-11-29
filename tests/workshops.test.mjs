@@ -154,7 +154,8 @@ test('crafting orders cost tools and resources, run in parallel and deliver pack
   assert.equal(s.packs.natur, 2);
   assert.equal(s.crafting.length, 0);
   t.mock.method(Math, 'random', () => 0);
-  assert.ok(openPack(s, 'natur'));
+  s.deck = [];
+  assert.equal(openPack(s, 'natur').status, 'opened');
   assert.equal(s.packs.natur, 1);
 });
 
@@ -174,6 +175,8 @@ test('orders are refused without enough tools or when 30 orders are running', ()
 
 test('Joker pack charges gold and tools once and delivers only jokers', () => {
   const s = newState();
+  s.quest.id = 'forst';
+  s.deck = [];
   s.productionAt = 1000;
   s.resources.werkzeug = 100;
   s.gold = 349;
@@ -187,7 +190,7 @@ test('Joker pack charges gold and tools once and delivers only jokers', () => {
   assert.equal(s.resources.holz, holz);
   updateProduction(s, 1000 + craftDuration('joker') + 1);
   assert.equal(s.packs.joker, 1);
-  const cards = openPack(s, 'joker');
+  const { cards } = openPack(s, 'joker');
   const jokers = cards.filter(id => id.startsWith('joker_')).length;
   assert.ok(jokers >= 2 && jokers <= 3);
   assert.equal(cards.length, jokers);
@@ -278,7 +281,7 @@ test('starthilfe recovers a deadlocked game without granting infinite free packs
   assert.equal(canStartRecovery(s), false);
   updateProduction(s, 31000);
   assert.equal(canStartRecovery(s), false);
-  const cards = openPack(s, 'starthilfe');
+  const { cards } = openPack(s, 'starthilfe');
   assert.equal(cards.length, 3);
   assert.ok(cards.includes('holzfaeller') && cards.includes('windmuehle'));
   assert.ok(cards.includes('wald') || cards.includes('feld'));

@@ -21,7 +21,7 @@ test('rarity is rolled on pack opening, survives shuffle, return, reload and pla
   s.deckRarities = [];
   s.packs.starthilfe = 1;
   t.mock.method(Math, 'random', () => .99);
-  const cards = openPack(s, 'starthilfe');
+  const { cards } = openPack(s, 'starthilfe');
   assert.equal(cards.length, 3);
   assert.deepEqual(s.deckRarities, Array(3).fill('epic'));
   s.deckRarities[0] = 'rare';
@@ -119,6 +119,8 @@ test('rarity strengthens storage, workshops and forges but does not extend guard
 
 test('shop purchases roll once and preserve the resulting tile rarity', t => {
   const s = newState();
+  s.deck = [];
+  s.deckRarities = [];
   s.gold = 1000;
   advanceShop(s, SHOP_INTERVAL);
   const offer = s.shop.offers[0];

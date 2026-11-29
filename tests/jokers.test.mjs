@@ -1,16 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TILES, START_DECK, BANDIT_INTERVAL } from '../src/config.js';
+import { TILES, BANDIT_INTERVAL } from '../src/config.js';
 import { addTile, advanceBandits, drawCard, newState, placeHand, useJoker } from '../src/logic.js';
 
-test('new games have one of each joker and drawing preserves them', () => {
+test('drawing a joker preserves it until used', () => {
   const state = newState();
   assert.equal(state.gold, 100);
-  assert.equal(state.deck.length, 13);
-  for (const id of ['joker_loeschen', 'joker_verwandeln']) {
-    assert.equal(START_DECK[id], 1);
-    assert.equal(state.deck.filter(card => card === id).length, 1);
-  }
+  assert.equal(state.deck.length, 6);
   state.deck = ['joker_loeschen'];
   assert.equal(drawCard(state), 'joker_loeschen');
   assert.equal(placeHand(state, 1, 0), null);

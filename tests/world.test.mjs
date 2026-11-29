@@ -105,12 +105,13 @@ test('a card with no free cells can return and select slots when space is availa
   assert.deepEqual(availablePlacementSlots(state), [[0, 0]]);
 });
 
-test('starting decks include one of each landscape card', () => {
+test('starting decks contain six cards for both initial production chains', () => {
   const state = newState();
-  for (const type of LAND_TYPES) {
-    assert.equal(START_DECK[type], 1);
-    assert.equal(state.deck.filter(card => card === type).length, 1);
+  assert.equal(state.deck.length, 6);
+  for (const [type, count] of Object.entries(START_DECK)) {
+    assert.equal(state.deck.filter(card => card === type).length, count);
   }
+  assert.deepEqual(START_DECK, { wald: 2, feld: 2, holzfaeller: 1, windmuehle: 1 });
 });
 
 test('special slots avoid the start area and raise placed card rarity once', () => {

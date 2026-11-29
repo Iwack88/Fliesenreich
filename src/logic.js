@@ -1,4 +1,4 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_WEIGHTS, START_LAND_TILES, EXPANSION_LAND_TILES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, FERTILE_BONUS, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, BOT_START, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, MAX_CRAFT_JOBS } from './config.js?v=43';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_WEIGHTS, START_LAND_TILES, EXPANSION_LAND_TILES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, FERTILE_BONUS, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, BOT_START, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, DECK_CAPACITY, MAX_CRAFT_JOBS } from './config.js?v=44';
 
 const key = (x, y) => `${x},${y}`;
 export const DIRS4 = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -352,7 +352,7 @@ export function packChances(pack) {
   return { value: percent(pack.weights) };
 }
 
-export const cardCount = (s) => s.deck.length;
+export const cardCount = (s) => s.deck.length + (s.hand ? 1 : 0);
 
 export function shopStatus(s) {
   return { open: true, remaining: SHOP_INTERVAL - s.shop.elapsed };
@@ -381,18 +381,23 @@ export function advanceShop(s, elapsedMs) {
 export function buyShopCard(s, card, round) {
   if (!shopStatus(s).open || s.shop.round !== round) return false;
   const offer = s.shop.offers.find(offer => offer.card === card);
-  if (!offer || offer.bought || s.gold < offer.price) return false;
+  if (!offer || offer.bought || s.gold < offer.price || cardCount(s) >= DECK_CAPACITY) return false;
+  if (card === 'banditen_niete' && !banditCandidates(s).length) return false;
   s.gold -= offer.price;
-  addCards(s, [card]);
+  if (card === 'banditen_niete') {
+    spawnBanditEvent(s);
+  } else {
+    addCards(s, [card]);
+  }
   offer.bought = true;
   return true;
 }
 
-export function drawCard(s, now = Date.now()) {
-  if (s.hand || !s.deck.length) return null;
+export function drawCard(s, now = Date.now(), index = 0) {
+  if (s.hand || !Number.isInteger(index) || index < 0 || index >= s.deck.length) return null;
   ensureDeckRarities(s);
-  const card = s.deck.shift();
-  const rarity = s.deckRarities.shift();
+  const [card] = s.deck.splice(index, 1);
+  const [rarity] = s.deckRarities.splice(index, 1);
   if (card === 'joker_banditenzeit') { s.banditElapsed = 0; s.handRarity = null; }
   else if (card === 'joker_banditenschwaeche') {
     for (const tile of Object.values(s.tiles)) if (tile.type === 'banditen') tile.charges = 1;
@@ -422,14 +427,14 @@ export function returnHand(s) {
   return true;
 }
 
-export const canDeleteCard = s => !s.hand && s.deck.length > 0 && !UNDELETABLE_CARDS.includes(s.deck[0]);
+export const canDeleteCard = (s, index = 0) => !s.hand && Number.isInteger(index) && index >= 0 && index < s.deck.length && !UNDELETABLE_CARDS.includes(s.deck[index]);
 
-// Entfernt die oberste Deckkarte gegen Gold (begrenzt durch die Lagerkapazität).
-export function deleteNextCard(s) {
-  if (!canDeleteCard(s)) return null;
+// Entfernt eine Deckkarte gegen Gold (begrenzt durch die Lagerkapazität).
+export function deleteNextCard(s, index = 0) {
+  if (!canDeleteCard(s, index)) return null;
   ensureDeckRarities(s);
-  const card = s.deck.shift();
-  s.deckRarities.shift();
+  const [card] = s.deck.splice(index, 1);
+  s.deckRarities.splice(index, 1);
   s.gold = Math.max(s.gold, Math.min(s.gold + DELETE_CARD_REWARD, storageCapacity(s).gold));
   return card;
 }
@@ -514,8 +519,7 @@ function replaceWithBandits(s, cells, now) {
   return results;
 }
 
-export function spawnBandit(s, now = Date.now()) {
-  if (s.hand !== 'banditen_niete') return null;
+function banditCandidates(s) {
   const empty = [], occupied = [];
   const origin = worldOrigin(s);
   for (let x = origin.x; x < origin.x + s.size; x++) for (let y = origin.y; y < origin.y + s.size; y++) {
@@ -525,12 +529,23 @@ export function spawnBandit(s, now = Date.now()) {
     if (!tile) empty.push([x, y]);
     else if (tile.type !== 'banditen') occupied.push([x, y]);
   }
-  const candidates = empty.length ? empty : occupied;
+  return empty.length ? empty : occupied;
+}
+
+function spawnBanditEvent(s, now = Date.now()) {
+  const candidates = banditCandidates(s);
   if (!candidates.length) return null;
   const result = replaceWithBandits(s, [candidates[Math.floor(Math.random() * candidates.length)]], now)[0];
+  planBandits(s);
+  return result;
+}
+
+export function spawnBandit(s, now = Date.now()) {
+  if (s.hand !== 'banditen_niete') return null;
+  const result = spawnBanditEvent(s, now);
+  if (!result) return null;
   s.hand = null;
   s.handRarity = null;
-  planBandits(s);
   return result;
 }
 
@@ -1020,22 +1035,31 @@ export function startRecovery(s, now = Date.now()) {
 
 export function openPack(s, packId) {
   if (!s.packs[packId]) return null;
-  if (packId === 'starthilfe') {
-    s.packs[packId]--;
-    const cards = shuffled(['holzfaeller', 'windmuehle', Math.random() < 0.5 ? 'wald' : 'feld']);
-    addCards(s, cards);
-    return cards;
+  if (!s.pendingPacks) s.pendingPacks = {};
+  if (!s.pendingPacks[packId]) {
+    let drawn;
+    if (packId === 'starthilfe') {
+      drawn = ['holzfaeller', 'windmuehle', Math.random() < 0.5 ? 'wald' : 'feld'];
+    } else {
+      const pack = PACKS[packId];
+      if (!pack) throw new Error(`Unbekanntes Pack: ${packId}`);
+      packChances(pack);
+      const valuePool = Object.entries(pack.weights);
+      drawn = [pickWeighted(valuePool), pickWeighted(valuePool)];
+      const third = Math.random();
+      if (third < pack.hazardChance) drawn.push('banditen_niete');
+      else if (third < pack.hazardChance + pack.extraChance) drawn.push(pickWeighted(valuePool));
+    }
+    s.pendingPacks[packId] = shuffled(drawn);
   }
-  const pack = PACKS[packId];
-  if (!pack) throw new Error(`Unbekanntes Pack: ${packId}`);
-  packChances(pack);
-  const valuePool = Object.entries(pack.weights);
+  const cards = s.pendingPacks[packId];
+  const values = cards.filter(card => card !== 'banditen_niete');
+  const available = Math.max(0, DECK_CAPACITY - cardCount(s));
+  if (values.length > available) return { status: 'full', needed: values.length, available };
+  if (cards.includes('banditen_niete') && !banditCandidates(s).length) return { status: 'blocked' };
+  const bandit = cards.includes('banditen_niete') ? spawnBanditEvent(s) : null;
+  addCards(s, values);
   s.packs[packId]--;
-  const drawn = [pickWeighted(valuePool), pickWeighted(valuePool)];
-  const third = Math.random();
-  if (third < pack.hazardChance) drawn.push('banditen_niete');
-  else if (third < pack.hazardChance + pack.extraChance) drawn.push(pickWeighted(valuePool));
-  const cards = shuffled(drawn);
-  addCards(s, cards);
-  return cards;
+  delete s.pendingPacks[packId];
+  return { status: 'opened', cards, bandit };
 }

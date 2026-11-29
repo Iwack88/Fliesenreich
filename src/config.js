@@ -26,11 +26,12 @@ export const SPECIAL_SLOT_CLEARANCE = 2;
 export const MOVE_STEP_COST = { common: 10, uncommon: 15, rare: 20, epic: 30 };
 export const SWAP_COST = 50;
 export const FREE_MOVE_JOKER = 5;
+export const DECK_CAPACITY = 6;
 export const INSTANT_JOKERS = ['joker_banditenzeit', 'joker_banditenschwaeche', 'joker_shop', 'joker_freizug', 'joker_quest'];
 export const LAND_TYPES = ['gras', 'erde', 'wasser', 'berge'];
 
 // Start-Deck (Karten pro Typ, wird beim ersten Start gemischt).
-export const START_DECK = { gras: 1, erde: 1, wasser: 1, berge: 1, wald: 2, feld: 2, holzfaeller: 1, windmuehle: 1, lagerhalle: 1, joker_loeschen: 1, joker_verwandeln: 1 };
+export const START_DECK = { wald: 2, feld: 2, holzfaeller: 1, windmuehle: 1 };
 
 export const BASE_CAPACITY = { gold: 300, holz: 100, korn: 100, werkzeug: 100, eisen: 100, waffen: 100 };
 export const MAX_CRAFT_JOBS = 30; // gleichzeitig laufende Aufträge

@@ -23,8 +23,10 @@ test('shop is open immediately and refreshes after five active minutes', () => {
 
 test('buying charges once and survives reload until the next refresh', () => {
   const s = newState();
+  s.deck = [];
   s.gold = 1000;
   s.hand = 'wald';
+  s.shop.offers[0] = { card: 'haus', price: Math.round(SHOP_PRICES.common * (1 - SHOP_DISCOUNT)), bought: false };
   const { card, price } = s.shop.offers[0];
   assert.equal(price, Math.round(SHOP_PRICES[CARDS[card].shopTier || CARDS[card].rarity] * (1 - SHOP_DISCOUNT)));
   const before = [...s.deck];
