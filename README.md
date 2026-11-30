@@ -8,6 +8,17 @@ Das Spielfeld ist bei neuen Spielen standardmäßig 32×32 Felder groß; beim Zu
 
 In seiner aktiven Runde kann der Bot selbst ein Pack mit eigenen Ressourcen herstellen. Er bevorzugt Packs passend zu fehlenden eigenen Produktionsketten: zunächst Holz und Korn, danach Werkzeuge, Gold und, solange nötig, Forschung. Dabei zählen nur eigene Gebäude mit den nötigen direkten oder diagonalen Zulieferern. Sind diese Ketten aktiv, wechselt er zwischen Landschafts-, Entdecker- und HumanCity-Pack. Ist das bevorzugte Pack nicht bezahlbar, prüft er die übrigen, beginnend mit dem höherwertigen. Kosten, Herstellungszeiten, Kartengewichte und Seltenheiten entsprechen den Spieler-Packs; das gewünschte Gebäude ist nicht garantiert. Es läuft höchstens ein Bot-Auftrag gleichzeitig; bei vollem Gebiet oder noch nicht platzierbaren Tile-Karten beginnt kein weiterer. Die Herstellung läuft auch offline weiter und liefert ihre Karten genau einmal in den Bot-Vorrat, ohne Spielerressourcen, Quests oder Karten zu verändern. Banditen-Nieten erzeugen bei Bot-Packs aktuell keine Camps und liefern keine zusätzliche Karte. Beim Laden wird kein neuer Bot-Auftrag gestartet.
 
+**Bot-Reihenfolge:** Eine aktive Bot-Runde durchläuft diese Schritte, soweit ihre Bedingungen erfüllt sind:
+
+1. Gebiet erweitern und gegebenenfalls die Forschung zur zweiten Erweiterung starten.
+2. Nützliche Joker einsetzen und ausstehende Tile-Karten platzieren.
+3. Eigene Wachtürme aktivieren.
+4. Ein neues Pack herstellen, sofern kein Auftrag läuft, keine Tile-Karten ausstehen und Platz vorhanden ist.
+
+Für die Packwahl prüft der Bot fehlende oder nicht aktive Ketten in dieser Reihenfolge: **Holz → Korn → Werkzeuge → Gold → Forschung**. Forschung wird nur berücksichtigt, wenn die zweite Erweiterung auf der Karte möglich und die Forschung dafür weder abgeschlossen noch begonnen ist. Sind alle benötigten Ketten aktiv, wechselt er zwischen den drei Bot-Packs. Die Platzierung bevorzugt passende direkte und diagonale Nachbarn; Medium und Hard berücksichtigen zusätzlich ein beziehungsweise zwei weitere Platzierungen.
+
+Bei Änderungen an Bot-Ablauf oder Prioritäten ist diese Übersicht mit zu aktualisieren.
+
 Der Bot setzt Joker ein, wenn sie einen konkreten Vorteil für sein Gebiet bringen: Schutz- und Banditen-Joker nur bei einer Bedrohung durch Camps, Fruchtboden nur mit einer passenden Windmühlenkarte, Löschen nur nahe voller Kapazität und Verwandeln nur, wenn dadurch eine fehlende Produktionskette verbessert wird. Fruchtbarer Boden steigert auch die Kornproduktion eigener Bot-Windmühlen. Freizug-, Shop- und Quest-Joker bleiben im Vorrat, da sie sonst Spielerbewegungen, Shop oder Questbelohnungen beeinflussen würden.
 
 In seiner aktiven Runde aktiviert der Bot kostenlos seine eigenen Wachtürme, auch neu platzierte. Sie vertreiben dabei benachbarte Banditencamps und verstärken angrenzende eigene Tiles dauerhaft nach denselben Regeln wie Spieler-Wachtürme. Bereits aktive Türme und Spieler-Türme bleiben unverändert. Im Dev-Menü ist die Anzahl aktiver Bot-Wachtürme sichtbar.
