@@ -1,27 +1,29 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LAND_TYPES, START_DECK, START_LAND_TILES, EXPANSION_LAND_TILES, RARITY } from '../src/config.js';
-import { newState, addTile, availablePlacementSlots, drawCard, inBounds, placeCells, placeHand, expandWorld, returnHand, migrateState, moveTile, undoMove, shuffleDeck, tileProduction, updateProduction, useJoker } from '../src/logic.js';
+import { LAND_TYPES, START_DECK, EXPANSION_LAND_TILES, RARITY } from '../src/config.js';
+import { newState, addTile, availablePlacementSlots, drawCard, inBounds, placeCells, placeHand, placeInitialBotCards, expandWorld, returnHand, migrateState, moveTile, undoMove, shuffleDeck, tileProduction, updateProduction, useJoker } from '../src/logic.js';
 
-test('new worlds spawn random landscape anywhere without replacing start buildings', t => {
-  let seed = 42;
-  t.mock.method(Math, 'random', () => {
-    seed = (1664525 * seed + 1013904223) >>> 0;
-    return seed / 2 ** 32;
-  });
-  const state = newState();
-  assert.equal(state.size, 64);
-  assert.equal(state.influenceSize, 8);
-  const land = Object.values(state.tiles).filter(tile => LAND_TYPES.includes(tile.type));
-  assert.equal(land.length, START_LAND_TILES);
-  assert.equal(Object.keys(state.tiles).length, START_LAND_TILES + 3);
-  assert.ok(land.every(tile => inBounds(state.influenceSize, tile.x, tile.y)));
-  assert.ok(land.every(tile => !state.specialSlots[`${tile.x},${tile.y}`]));
-  assert.ok(land.some(tile => ![[0, -1], [1, 0], [0, 1], [-1, 0]].some(([dx, dy]) => state.tiles[`${tile.x + dx},${tile.y + dy}`])));
-  assert.equal(state.tiles['0,0'].type, 'rathaus');
-  assert.equal(state.tiles['1,0'].type, 'wachturm');
-  assert.equal(state.tiles['56,56'].type, 'rathaus');
-  assert.equal(state.tiles['56,56'].owner, 'bot');
+test('new worlds start without random landscape in the player territory', () => {
+  for (const size of [32, 64]) {
+    const state = newState(size);
+    placeInitialBotCards(state);
+    const playerTiles = Object.values(state.tiles).filter(tile => tile.owner !== 'bot');
+    assert.deepEqual(playerTiles.map(tile => [tile.type, tile.x, tile.y]), [
+      ['rathaus', 0, 0], ['wachturm', 1, 0],
+    ]);
+    assert.equal(state.influenceSize, 8);
+    const botHall = state.tiles[`${size - 8},${size - 8}`];
+    assert.equal(botHall.type, 'rathaus');
+    assert.equal(botHall.owner, 'bot');
+  }
+});
+
+test('loading an existing world preserves its landscape tiles', () => {
+  const state = newState(32);
+  const tile = structuredClone(addTile(state, 'gras', -3, -3));
+  const loaded = JSON.parse(JSON.stringify(state));
+  migrateState(loaded);
+  assert.deepEqual(loaded.tiles['-3,-3'], tile);
 });
 
 test('placement accepts any free cell within the player territory', () => {

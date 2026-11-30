@@ -19,7 +19,6 @@ export const RESEARCHED_SIZE = 32;
 export const RESEARCHED_EXPANSION_COST = 150;
 export const RESEARCH_COST = 100;
 export const RESEARCH_DURATION = 10 * 60000;
-export const START_LAND_TILES = 12;
 export const EXPANSION_LAND_TILES = 36;
 // Spezial-Bauplätze: Anteil freier Felder und Mindestabstand zum Startbereich.
 export const SPECIAL_SLOT_SHARE = 0.08;
