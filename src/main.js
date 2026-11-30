@@ -1608,12 +1608,17 @@ function syncBandits() {
   const elapsed = Math.max(0, now - activeSince);
   activeSince = now;
   if (!elapsed) return;
+  const botTurns = state.bot?.turnCount || 0;
   advanceBotTurn(state, elapsed);
   if (state.banditElapsed + elapsed >= BANDIT_INTERVAL) syncProduction();
   const { captured, expired, ticks } = advanceBandits(state, elapsed);
   advanceShop(state, elapsed);
   updateShopView();
   save();
+  if ((state.bot?.turnCount || 0) > botTurns) {
+    const placed = state.bot.lastTurnPlaced || 0;
+    toast(`🤖 Bot-Runde: ${placed ? `${placed} ${placed === 1 ? 'Tile' : 'Tiles'} gesetzt` : 'keine Tile platziert'}`);
+  }
   if (!ticks) return;
   if (selected && tileAt(state, selected.x, selected.y) !== selected) selected = null;
   refreshTargets();

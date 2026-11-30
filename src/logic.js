@@ -52,7 +52,7 @@ function shuffled(arr) {
 }
 
 export function newState() {
-  const s = { gold: START_GOLD, resources: { ...START_RESOURCES }, research: { completed: false, endsAt: null }, productionAt: Date.now(), banditElapsed: 0, packs: {}, crafting: [], size: WORLD_SIZE, influenceSize: START_SIZE, playerOrigin: { x: -START_SIZE / 2, y: -START_SIZE / 2 }, bot: { ...BOT_START, roundElapsed: 0, roundPending: false, difficulty: 'easy', resourceBonusApplied: 0 }, nextId: 1, tiles: {}, hand: null, deck: shuffled(Object.entries(START_DECK).flatMap(([id, n]) => Array(n).fill(id))) };
+  const s = { gold: START_GOLD, resources: { ...START_RESOURCES }, research: { completed: false, endsAt: null }, productionAt: Date.now(), banditElapsed: 0, packs: {}, crafting: [], size: WORLD_SIZE, influenceSize: START_SIZE, playerOrigin: { x: -START_SIZE / 2, y: -START_SIZE / 2 }, bot: { ...BOT_START, roundElapsed: 0, roundPending: false, turnCount: 0, lastTurnPlaced: 0, difficulty: 'easy', resourceBonusApplied: 0 }, nextId: 1, tiles: {}, hand: null, deck: shuffled(Object.entries(START_DECK).flatMap(([id, n]) => Array(n).fill(id))) };
   s.deckRarities = s.deck.map(rollRarity);
   s.bot.gold = START_GOLD;
   s.bot.resources = { ...START_RESOURCES };
@@ -174,6 +174,8 @@ export function migrateState(s, now = Date.now()) {
       s.bot.roundPending = s.bot.deck.some(type => TILES[type] && type !== 'banditen' && type !== 'rathaus');
       changed = true;
     }
+    if (s.bot.turnCount == null) { s.bot.turnCount = 0; changed = true; }
+    if (s.bot.lastTurnPlaced == null) { s.bot.lastTurnPlaced = 0; changed = true; }
     if (!BOT_DIFFICULTIES[s.bot.difficulty]) { s.bot.difficulty = 'easy'; changed = true; }
     if (s.bot.resourceBonusApplied == null) { s.bot.resourceBonusApplied = 0; changed = true; }
   }
@@ -588,7 +590,8 @@ export function playBotCards(s) {
 export function runBotTurn(s) {
   const bot = s.bot;
   if (!bot?.roundPending) return false;
-  playBotCards(s);
+  bot.lastTurnPlaced = playBotCards(s);
+  bot.turnCount = (bot.turnCount || 0) + 1;
   bot.roundPending = bot.deck.some(type => TILES[type] && type !== 'banditen' && type !== 'rathaus');
   return true;
 }

@@ -97,9 +97,12 @@ test('bot executes a pending turn once on load and reload cannot repeat it', () 
   assert.equal(runBotTurn(s), true);
   const house = Object.values(s.tiles).find(tile => tile.owner === 'bot' && tile.type === 'haus');
   assert.equal(house.rarity, 'rare');
+  assert.equal(s.bot.turnCount, 1);
+  assert.equal(s.bot.lastTurnPlaced, 1);
   const loaded = JSON.parse(JSON.stringify(s));
   migrateState(loaded);
   assert.equal(runBotTurn(loaded), false);
+  assert.equal(loaded.bot.turnCount, 1);
   assert.equal(Object.values(loaded.tiles).filter(tile => tile.owner === 'bot' && tile.type === 'haus').length, 1);
 });
 
