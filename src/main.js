@@ -1,5 +1,5 @@
 import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, DELETE_CARD_REWARD, FORTIFY_COST, FERTILE_BONUS, START_SIZE, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=44';
-import { newState, migrateState, tileAt, worldOrigin, inPlayerTerritory, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, expandWorld, startResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=54';
+import { newState, migrateState, placeInitialBotCards, tileAt, worldOrigin, inPlayerTerritory, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, expandWorld, startResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=55';
 
 const SAVE_KEY = 'fliesenreich-save-v9';
 const TILE = 96;
@@ -15,6 +15,7 @@ const loadedState = load();
 let state = loadedState || newState();
 if (loadedState && migrateState(state)) save();
 if (updateProduction(state)) save();
+if (placeInitialBotCards(state)) save();
 function initialCamera() {
   const x = state.playerOrigin ? (state.playerOrigin.x + START_SIZE / 2) * TILE : 0;
   const y = state.playerOrigin ? (state.playerOrigin.y + START_SIZE / 2) * TILE : 0;
@@ -563,7 +564,7 @@ function updateTilePopup() {
   if (!selected || state.hand || moveMode) { el.classList.add('hidden'); return; }
   const def = TILES[selected.type];
   if (selected.owner === 'bot') {
-    el.innerHTML = `<div class="head"><b>🏛️ Rathaus · Bot</b><button id="tile-close">✕</button></div><div>Gegnerisches Startgebiet. Der Bot baut und produziert in dieser Testphase noch nicht.</div>`;
+    el.innerHTML = `<div class="head"><b>${def.icon} ${def.name} · Bot</b><button id="tile-close">✕</button></div><div>Gegnerisches Tile · ${RARITY[tileRarity(selected)].name}<br>Der Bot produziert noch keine Ressourcen.</div>`;
     const top = Math.max($('hud').getBoundingClientRect().bottom, $('queue-wrap').getBoundingClientRect().bottom) + 8;
     el.style.top = `${top}px`;
     el.style.maxHeight = `calc(100vh - ${top + 8}px)`;
@@ -926,6 +927,7 @@ $('btn-new-game').onclick = () => {
   confirm.textContent = 'Neu starten';
   confirm.onclick = () => {
     const newGame = newState();
+    placeInitialBotCards(newGame);
     localStorage.setItem(SAVE_KEY, JSON.stringify(newGame));
     state = newGame;
     activeSince = document.visibilityState === 'visible' ? performance.now() : null;

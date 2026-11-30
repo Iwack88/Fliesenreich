@@ -56,7 +56,7 @@ export function newState() {
   const startY = s.playerOrigin.y + START_SIZE / 2;
   addTile(s, START_TILE, startX, startY);
   addTile(s, 'wachturm', startX + 1, startY);
-  addTile(s, 'rathaus', s.bot.x, s.bot.y).owner = 'bot';
+  addTile(s, 'rathaus', s.bot.x, s.bot.y, baseRarity('rathaus'), 'bot');
   s.specialSlots = {};
   addLandTiles(s, 0, START_LAND_TILES);
   addSpecialSlots(s);
@@ -252,8 +252,9 @@ export function migrateState(s, now = Date.now()) {
   return planBandits(s) || changed;
 }
 
-export function addTile(s, type, x, y, rarity = baseRarity(type)) {
+export function addTile(s, type, x, y, rarity = baseRarity(type), owner) {
   const t = { id: s.nextId++, type, x, y, rarity, earned: 0 };
+  if (owner) t.owner = owner;
   if (type === 'banditen') t.charges = BANDIT_CHARGES;
   s.tiles[key(x, y)] = t;
   fortifyFromGuard(s, t);
@@ -480,6 +481,37 @@ export function placeHand(s, x, y, now = Date.now()) {
 }
 
 const NEIGHBORS = [-1, 0, 1].flatMap(dx => [-1, 0, 1].map(dy => [dx, dy])).filter(([dx, dy]) => dx || dy);
+const sameOwner = (a, b) => (a.owner || 'player') === (b.owner || 'player');
+
+export function placeInitialBotCards(s) {
+  const bot = s.bot;
+  if (!bot || bot.initialPlacementDone) return false;
+  const types = ['wald', 'feld', 'holzfaeller', 'windmuehle'];
+  for (const type of types) {
+    let index;
+    while ((index = bot.deck.indexOf(type)) !== -1) {
+      let best = null;
+      const half = bot.size / 2;
+      for (let x = bot.x - half; x < bot.x + half; x++) for (let y = bot.y - half; y < bot.y + half; y++) {
+        if (!inWorld(s, x, y) || tileAt(s, x, y)) continue;
+        const candidate = { type, x, y, rarity: bot.deckRarities[index], owner: 'bot' };
+        const score = partnersOf(s, candidate).reduce((sum, tile) => sum + pairValue(candidate, tile), 0);
+        const distance = Math.abs(x - bot.x) + Math.abs(y - bot.y);
+        if (!best || score > best.score || (score === best.score && distance < best.distance)) best = { x, y, score, distance };
+      }
+      if (!best) break;
+      const rarity = placementRarity(s, type, bot.deckRarities[index], best.x, best.y);
+      addTile(s, type, best.x, best.y, rarity, 'bot');
+      if (isSpecialSlot(s, best.x, best.y)) delete s.specialSlots[key(best.x, best.y)];
+      bot.deck.splice(index, 1);
+      bot.deckRarities.splice(index, 1);
+    }
+  }
+  bot.initialPlacementDone = true;
+  planBandits(s);
+  return true;
+}
+
 export const isBanditAdjacent = (s, tile) => !!tile && NEIGHBORS.some(([dx, dy]) => tileAt(s, tile.x + dx, tile.y + dy)?.type === 'banditen');
 
 export const hasTileProtection = tile => !!tile && (tile.type === 'rathaus' || tile.type === 'wachturm' || tile.fortified === true);
@@ -488,7 +520,10 @@ const inGuardRange = (guard, x, y) => Math.abs(guard.x - x) <= guardRadius(guard
 
 function fortifyFromGuard(s, tile) {
   if (tile.type === 'banditen' || tile.fortified) return false;
-  if (!NEIGHBORS.some(([dx, dy]) => isActiveGuard(tileAt(s, tile.x + dx, tile.y + dy)))) return false;
+  if (!NEIGHBORS.some(([dx, dy]) => {
+    const guard = tileAt(s, tile.x + dx, tile.y + dy);
+    return isActiveGuard(guard) && sameOwner(guard, tile);
+  })) return false;
   tile.fortified = true;
   return true;
 }
@@ -513,7 +548,7 @@ export function activateGuard(s, guard) {
     if (tile.type === 'banditen' && inGuardRange(guard, tile.x, tile.y)) {
       delete s.tiles[key(tile.x, tile.y)];
       cleared++;
-    } else if (tile !== guard && inGuardRange(guard, tile.x, tile.y)) {
+    } else if (tile !== guard && sameOwner(guard, tile) && inGuardRange(guard, tile.x, tile.y)) {
       tile.fortified = true;
     }
   }
@@ -646,7 +681,7 @@ export function pairValue(a, b) {
 
 // Nachbarn (8 Felder rundherum), mit denen dieses Tile ein Paar bildet.
 export function partnersOf(s, tile) {
-  return NEIGHBORS.map(([dx, dy]) => s.tiles[key(tile.x + dx, tile.y + dy)]).filter(o => o && pairValue(tile, o) > 0);
+  return NEIGHBORS.map(([dx, dy]) => s.tiles[key(tile.x + dx, tile.y + dy)]).filter(o => o && sameOwner(tile, o) && pairValue(tile, o) > 0);
 }
 
 export function useJoker(s, x, y, now = Date.now()) {
@@ -702,7 +737,7 @@ export function useJoker(s, x, y, now = Date.now()) {
 export const canAfford = (s, cost) => s.gold >= cost;
 
 function suppliersOf(s, tile, chain) {
-  return NEIGHBORS.map(([dx, dy]) => s.tiles[key(tile.x + dx, tile.y + dy)]).filter(o => o?.type === chain.supplier);
+  return NEIGHBORS.map(([dx, dy]) => s.tiles[key(tile.x + dx, tile.y + dy)]).filter(o => o?.type === chain.supplier && sameOwner(tile, o));
 }
 
 export function tileProduction(s, tile) {
@@ -789,6 +824,7 @@ export function productionRates(s) {
 export function storageCapacity(s) {
   const caps = { ...BASE_CAPACITY };
   for (const tile of Object.values(s.tiles)) {
+    if (tile.owner === 'bot') continue;
     const resource = TILES[tile.type].storage;
     if (resource) caps[resource] += STORAGE_BONUS * tileStrength(tile);
   }

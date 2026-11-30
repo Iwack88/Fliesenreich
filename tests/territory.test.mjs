@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { START_DECK, START_GOLD, START_RESOURCES } from '../src/config.js';
-import { addTile, drawCard, expandWorld, inPlayerTerritory, migrateState, moveOptions, moveTile, newState, placeHand, planBandits, productionRates, useJoker, worldOrigin } from '../src/logic.js';
+import { activateGuard, addTile, drawCard, expandWorld, inPlayerTerritory, migrateState, moveOptions, moveTile, newState, partnersOf, placeHand, placeInitialBotCards, planBandits, productionRates, storageCapacity, tileProduction, useJoker, worldOrigin } from '../src/logic.js';
 
 test('new world has separate 8×8 territories on a 64×64 map', () => {
   const s = newState();
@@ -50,6 +50,67 @@ test('older bot saves receive starter inventory once without changing the player
   const loaded = JSON.parse(JSON.stringify(s));
   assert.equal(migrateState(loaded), false);
   assert.deepEqual(loaded.bot, s.bot);
+});
+
+test('bot places its starting deck once, joining both production chains without affecting the player', () => {
+  for (let i = 0; i < 50; i++) {
+    const s = newState();
+    const originalDeck = [...s.bot.deck];
+    const originalRarities = [...s.bot.deckRarities];
+    const rates = productionRates(s);
+    assert.equal(placeInitialBotCards(s), true);
+    assert.equal(s.bot.deck.length, 0);
+    assert.equal(s.bot.deckRarities.length, 0);
+    const placed = Object.values(s.tiles).filter(tile => tile.owner === 'bot' && tile.type !== 'rathaus');
+    assert.equal(placed.length, 6);
+    for (const tile of placed) {
+      const index = originalDeck.indexOf(tile.type);
+      assert.notEqual(index, -1);
+      assert.equal(tile.rarity, originalRarities[index]);
+      originalDeck.splice(index, 1);
+      originalRarities.splice(index, 1);
+      assert.ok(Math.abs(tile.x - s.bot.x) <= 4 && Math.abs(tile.y - s.bot.y) <= 4);
+    }
+    for (const type of ['windmuehle', 'holzfaeller']) {
+      assert.equal(partnersOf(s, placed.find(tile => tile.type === type)).length, 2);
+    }
+    assert.deepEqual(productionRates(s), rates);
+    const before = structuredClone(s);
+    const loaded = JSON.parse(JSON.stringify(s));
+    assert.equal(placeInitialBotCards(loaded), false);
+    assert.deepEqual(loaded, before);
+  }
+});
+
+test('bot leaves unplaceable and unsupported cards in its deck', () => {
+  const s = newState();
+  s.bot.size = 2;
+  s.bot.deck = ['wald', 'joker_schutz'];
+  s.bot.deckRarities = ['rare', 'rare'];
+  for (const x of [s.bot.x - 1, s.bot.x]) for (const y of [s.bot.y - 1, s.bot.y]) {
+    if (!s.tiles[`${x},${y}`]) addTile(s, 'gras', x, y);
+  }
+  assert.equal(placeInitialBotCards(s), true);
+  assert.deepEqual(s.bot.deck, ['wald', 'joker_schutz']);
+  assert.deepEqual(s.bot.deckRarities, ['rare', 'rare']);
+  assert.equal(placeInitialBotCards(s), false);
+});
+
+test('opponents do not provide production, storage or guard protection', () => {
+  const s = newState();
+  s.tiles = {};
+  const mill = addTile(s, 'windmuehle', 0, 0);
+  const field = addTile(s, 'feld', 1, 0, 'common', 'bot');
+  addTile(s, 'feld', 0, 1);
+  addTile(s, 'goldlager', 2, 0, 'common', 'bot');
+  const guard = addTile(s, 'wachturm', 1, 1);
+  assert.equal(tileProduction(s, mill).supply.count, 1);
+  assert.equal(partnersOf(s, mill).includes(field), false);
+  assert.equal(storageCapacity(s).gold, 300);
+  activateGuard(s, guard);
+  assert.equal(field.fortified, undefined);
+  const later = addTile(s, 'feld', 2, 2, 'common', 'bot');
+  assert.equal(later.fortified, undefined);
 });
 
 test('expansion grows from the corner and preserves the original territory', () => {
