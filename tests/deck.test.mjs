@@ -66,6 +66,25 @@ test('bot pack finishes offline once without a production tick or affecting the 
   assert.deepEqual(finished.bot.deck, []);
 });
 
+test('a finished bot pack can be opened, placed and followed by a new pack in one turn', t => {
+  const s = newState();
+  placeInitialBotCards(s);
+  const now = Date.now();
+  s.bot.productionAt = now;
+  s.bot.crafting = [{ pack: 'natur', duration: PACKS.natur.duration, endsAt: now }];
+  Object.assign(s.bot.resources, { holz: 100, korn: 100, werkzeug: 100 });
+  const player = structuredClone({ gold: s.gold, resources: s.resources, deck: s.deck });
+  t.mock.method(Math, 'random', () => 0);
+  assert.equal(updateBotProduction(s, now), true);
+  assert.equal(advanceBotTurn(s, BOT_TURN_INTERVAL), true);
+  assert.equal(s.bot.lastTurnPlaced, 2);
+  assert.deepEqual(s.bot.deck, []);
+  assert.equal(s.bot.roundPending, false);
+  assert.equal(s.bot.crafting.length, 1);
+  assert.ok(s.bot.crafting[0].endsAt > now);
+  assert.deepEqual({ gold: s.gold, resources: s.resources, deck: s.deck }, player);
+});
+
 test('bot rotates packs when production chains are active and retains unplayable jokers', t => {
   const s = newState();
   placeInitialBotCards(s);

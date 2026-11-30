@@ -1005,6 +1005,39 @@ function showDevMenu() {
     toast('🤖 Bot-Runde ausgeführt');
   };
   body.appendChild(nextTurn);
+  const finishResearch = document.createElement('button');
+  finishResearch.id = 'dev-bot-finish-research';
+  finishResearch.textContent = '🔬 Bot-Forschung abschließen';
+  finishResearch.onclick = () => {
+    syncProduction();
+    if (state.bot.research.endsAt == null) {
+      updateDevStatus();
+      toast('Keine Bot-Forschung aktiv');
+      return;
+    }
+    state.bot.research.endsAt = Date.now();
+    syncProduction();
+    updateDevStatus();
+    toast('🔬 Bot-Forschung abgeschlossen');
+  };
+  body.appendChild(finishResearch);
+  const finishPack = document.createElement('button');
+  finishPack.id = 'dev-bot-finish-pack';
+  finishPack.textContent = '📦 Bot-Pack fertigstellen';
+  finishPack.onclick = () => {
+    syncProduction();
+    if (!state.bot.crafting.length) {
+      updateDevStatus();
+      toast('Kein Bot-Pack in Herstellung');
+      return;
+    }
+    const now = Date.now();
+    for (const job of state.bot.crafting) job.endsAt = now;
+    syncProduction();
+    updateDevStatus();
+    toast('📦 Bot-Pack fertiggestellt');
+  };
+  body.appendChild(finishPack);
   const note = document.createElement('p');
   note.className = 'pack-chances';
   note.textContent = 'Easy plant nicht voraus und erhält keinen Bonus. Medium erhält +500 pro Rohstoff und plant einen Zug voraus. Hard erhält +1000 pro Rohstoff und plant zwei Schritte voraus.';
