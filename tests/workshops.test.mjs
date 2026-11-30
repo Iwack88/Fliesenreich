@@ -28,15 +28,13 @@ test('work status distinguishes full production, emergency mode and blocked buil
   assert.equal(productionWorkStatuses(s).get(mill), 'emergency');
 });
 
-test('town hall work status accounts for both resource capacities', () => {
+test('town hall remains active when its gold and tool storage is full', () => {
   const s = newState();
   s.tiles = {};
   const town = addTile(s, 'rathaus', 0, 0);
   const caps = storageCapacity(s);
   s.gold = caps.gold;
   s.resources.werkzeug = caps.werkzeug;
-  assert.equal(productionWorkStatuses(s).has(town), false);
-  s.resources.werkzeug--;
   assert.equal(productionWorkStatuses(s).get(town), 'active');
 });
 
@@ -259,15 +257,16 @@ test('joker protects only the last town hall', () => {
   assert.equal(s.tiles['0,0'], first);
 });
 
-test('the town hall alone yields 1 gold and 1 tool per tick, independent of neighbors', () => {
+test('the town hall alone yields gold, tools and research per tick, independent of neighbors', () => {
   const s = newState();
   s.tiles = { '0,0': s.tiles['0,0'] };
-  assert.deepEqual(productionRates(s), { ...ZERO, gold: 1, werkzeug: 1 });
+  assert.deepEqual(productionRates(s), { ...ZERO, gold: 1, werkzeug: 1, forschung: 1 });
   const gold = s.gold, tools = s.resources.werkzeug;
   s.productionAt = 0;
   updateProduction(s, 30000);
   assert.equal(s.gold, gold + 3);
   assert.equal(s.resources.werkzeug, tools + 3);
+  assert.equal(s.resources.forschung, 3);
 });
 
 test('starthilfe recovers a deadlocked game without granting infinite free packs', () => {

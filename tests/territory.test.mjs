@@ -317,8 +317,9 @@ test('bot production uses only its own tiles and advances in separate saved reso
   assert.ok(botRates.korn >= 4);
   assert.equal(botRates.gold, 1);
   assert.equal(botRates.werkzeug, 1);
+  assert.equal(botRates.forschung, 1);
   assert.deepEqual(productionRates(s), {
-    holz: 0, korn: 0, gold: 1, werkzeug: 1, forschung: 0, eisen: 0, waffen: 0,
+    holz: 0, korn: 0, gold: 1, werkzeug: 1, forschung: 1, eisen: 0, waffen: 0,
   });
   const player = { gold: s.gold, resources: structuredClone(s.resources) };
   const initialAt = s.bot.productionAt;
@@ -333,11 +334,13 @@ test('bot production uses only its own tiles and advances in separate saved reso
   assert.equal(updateBotProduction(loaded, initialAt + PRODUCTION_INTERVAL * 2), true);
   assert.equal(loaded.bot.resources.holz, START_RESOURCES.holz + botRates.holz * 2);
   assert.equal(loaded.bot.gold, 102);
+  assert.equal(loaded.bot.resources.forschung, 2);
   assert.deepEqual(s.bot.resources, {
     ...START_RESOURCES,
     holz: START_RESOURCES.holz + botRates.holz,
     korn: START_RESOURCES.korn + botRates.korn,
     werkzeug: START_RESOURCES.werkzeug + 1,
+    forschung: 1,
   });
 });
 

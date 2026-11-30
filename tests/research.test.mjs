@@ -1,7 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { EXPANSION_LAND_TILES, LAND_TYPES, PACKS, RESEARCH_COST, RESEARCH_DURATION, RESEARCHED_EXPANSION_COST } from '../src/config.js';
+import { EXPANSION_LAND_TILES, LAND_TYPES, PACKS, PRODUCTION_INTERVAL, RESEARCH_COST, RESEARCH_DURATION, RESEARCHED_EXPANSION_COST } from '../src/config.js';
 import { addTile, expandWorld, inBounds, migrateState, newState, productionClusters, productionRates, startResearch, tileProduction, updateProduction } from '../src/logic.js';
+
+test('the town hall enables research without a school, including offline ticks', () => {
+  const s = newState();
+  s.productionAt = 0;
+  assert.equal(productionRates(s).forschung, 1);
+  updateProduction(s, PRODUCTION_INTERVAL * RESEARCH_COST - 1);
+  assert.equal(s.resources.forschung, RESEARCH_COST - 1);
+  assert.equal(startResearch(s, PRODUCTION_INTERVAL * RESEARCH_COST - 1), false);
+  updateProduction(s, PRODUCTION_INTERVAL * RESEARCH_COST);
+  assert.equal(startResearch(s, PRODUCTION_INTERVAL * RESEARCH_COST), true);
+  assert.equal(s.resources.forschung, 0);
+});
 
 test('schools require neighboring houses and produce research without changing gold', () => {
   const s = newState();

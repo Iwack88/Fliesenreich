@@ -166,4 +166,4 @@ export const CARDS = { ...TILES, ...JOKERS, ...HAZARDS };
 
 export const START_TILE = 'rathaus';
 // Das Rathaus liefert pro Produktionstick garantiert diese Grundressourcen.
-export const TOWN_HALL_OUTPUT = { gold: 1, werkzeug: 1 };
+export const TOWN_HALL_OUTPUT = { gold: 1, werkzeug: 1, forschung: 1 };
