@@ -1,4 +1,4 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_WEIGHTS, START_LAND_TILES, EXPANSION_LAND_TILES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, BOT_TURN_INTERVAL, BOT_TERRITORY_WARNING_RATIO, BOT_DIFFICULTIES, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, FERTILE_BONUS, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, BOT_START, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, DECK_CAPACITY, MAX_CRAFT_JOBS } from './config.js?v=48';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, LAND_WEIGHTS, START_LAND_TILES, EXPANSION_LAND_TILES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, BOT_TURN_INTERVAL, BOT_TERRITORY_WARNING_RATIO, BOT_DIFFICULTIES, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, FERTILE_BONUS, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, BOT_START, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, DECK_CAPACITY, MAX_CRAFT_JOBS } from './config.js?v=49';
 
 const key = (x, y) => `${x},${y}`;
 export const DIRS4 = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -637,7 +637,7 @@ function botPlacementOptions(s, bot, cards, simulated, limit) {
       const score = neighbors.reduce((sum, tile) => {
         const supplier = chain?.supplier === tile.type || SUPPLY_CHAINS[tile.type]?.supplier === type;
         return sum + pairValue(candidate, tile) + (supplier ? 4 : 0);
-      }, 0);
+      }, type === 'windmuehle' && s.fertileFields?.[key(x, y)] ? 8 : 0);
       const distance = Math.abs(x - bot.x) + Math.abs(y - bot.y);
       addOption({ index: i, type, x, y, rarity, score, distance, tile: candidate });
     }
@@ -683,6 +683,135 @@ export function playBotCards(s) {
     placed++;
   }
   return placed;
+}
+
+function botCamps(s) {
+  const { x, y, size } = s.bot;
+  const half = size / 2;
+  return Object.values(s.tiles).filter(tile =>
+    tile.type === 'banditen' &&
+    tile.x >= x - half && tile.x < x + half &&
+    tile.y >= y - half && tile.y < y + half);
+}
+
+function botJokerTarget(s, joker) {
+  const bot = s.bot;
+  if (joker === 'joker_schutz') {
+    for (const camp of botCamps(s)) {
+      const target = camp.target && tileAt(s, camp.target.x, camp.target.y);
+      if (target?.owner === 'bot' && !isProtected(s, target.x, target.y)) return target;
+    }
+  }
+  if (joker === 'joker_fruchtboden') {
+    if (!bot.deck.includes('windmuehle')) return null;
+    const half = bot.size / 2;
+    const fields = Object.values(s.tiles).filter(tile => tile.owner === 'bot' && tile.type === 'feld');
+    let best = null;
+    for (let x = bot.x - half; x < bot.x + half; x++) for (let y = bot.y - half; y < bot.y + half; y++) {
+      const field = key(x, y);
+      if (tileAt(s, x, y) || s.fertileFields?.[field]) continue;
+      const adjacentFields = fields.filter(tile => Math.abs(tile.x - x) <= 1 && Math.abs(tile.y - y) <= 1);
+      if (adjacentFields.length < MIN_SUPPLIERS) continue;
+      const distance = Math.abs(x - bot.x) + Math.abs(y - bot.y);
+      if (!best || adjacentFields.length > best.count ||
+          (adjacentFields.length === best.count && distance < best.distance)) {
+        best = { x, y, count: adjacentFields.length, distance };
+      }
+    }
+    return best;
+  }
+  if (joker === 'joker_loeschen') {
+    const status = botTerritoryStatus(s);
+    if (status.occupied / status.capacity < BOT_TERRITORY_WARNING_RATIO) return null;
+    return Object.values(s.tiles).find(tile =>
+      tile.owner === 'bot' && LAND_TYPES.includes(tile.type) &&
+      !hasTileProtection(tile) && !isBanditAdjacent(s, tile) &&
+      !partnersOf(s, tile).length);
+  }
+  if (joker === 'joker_verwandeln') {
+    const current = botPackPriority(s);
+    const ranks = {
+      'Holz-Produzent fehlt': 0,
+      'Holz-Zulieferer fehlen': 1,
+      'Korn-Produzent fehlt': 2,
+      'Korn-Zulieferer fehlen': 3,
+      'Werkzeugproduktion ausbauen': 4,
+      'Goldproduktion ausbauen': 5,
+      'Forschung ausbauen': 6,
+      'ausgewogener Nachschub': 7,
+    };
+    const replacements = {
+      'Holz-Produzent fehlt': ['holzfaeller'],
+      'Holz-Zulieferer fehlen': ['wald'],
+      'Korn-Produzent fehlt': ['windmuehle'],
+      'Korn-Zulieferer fehlen': ['feld'],
+      'Werkzeugproduktion ausbauen': ['werkzeugschmiede', 'workshop'],
+      'Goldproduktion ausbauen': ['haus', 'taverne'],
+      'Forschung ausbauen': ['haus', 'schule'],
+    }[current.reason] || [];
+    let best = null;
+    for (const tile of Object.values(s.tiles)) {
+      if (tile.owner !== 'bot' || !LAND_TYPES.includes(tile.type) ||
+          hasTileProtection(tile) || isBanditAdjacent(s, tile)) continue;
+      for (const type of replacements) {
+        if (type === tile.type) continue;
+        const oldType = tile.type;
+        tile.type = type;
+        const next = botPackPriority(s);
+        tile.type = oldType;
+        const rank = ranks[next.reason];
+        if (rank == null || rank <= ranks[current.reason]) continue;
+        if (!best || rank > best.rank) best = { tile, type, rank };
+      }
+    }
+    return best;
+  }
+  return null;
+}
+
+function playBotJokers(s) {
+  const bot = s.bot;
+  let used = 0;
+  for (let i = 0; i < bot.deck.length;) {
+    const joker = bot.deck[i];
+    let applied = false;
+    if (joker === 'joker_banditenzeit' && botCamps(s).length &&
+        s.banditElapsed >= BANDIT_INTERVAL / 2) {
+      s.banditElapsed = 0;
+      applied = true;
+    } else if (joker === 'joker_banditenschwaeche' && botCamps(s).some(camp => camp.charges > 1)) {
+      for (const camp of Object.values(s.tiles)) if (camp.type === 'banditen') camp.charges = 1;
+      applied = true;
+    } else {
+      const target = botJokerTarget(s, joker);
+      if (joker === 'joker_schutz' && target) {
+        s.protectedFields ||= {};
+        s.protectedFields[key(target.x, target.y)] = true;
+        planBandits(s);
+        applied = true;
+      } else if (joker === 'joker_fruchtboden' && target) {
+        s.fertileFields ||= {};
+        s.fertileFields[key(target.x, target.y)] = true;
+        applied = true;
+      } else if (joker === 'joker_loeschen' && target) {
+        delete s.tiles[key(target.x, target.y)];
+        planBandits(s);
+        applied = true;
+      } else if (joker === 'joker_verwandeln' && target) {
+        target.tile.type = target.type;
+        planBandits(s);
+        applied = true;
+      }
+    }
+    if (!applied) {
+      i++;
+      continue;
+    }
+    bot.deck.splice(i, 1);
+    bot.deckRarities.splice(i, 1);
+    used++;
+  }
+  return used;
 }
 
 const BOT_PACKS = ['natur', 'basis', 'humancity'];
@@ -740,6 +869,9 @@ export function runBotTurn(s, now = Date.now(), { manageEconomy = true } = {}) {
       bot.research.endsAt = now + RESEARCH_DURATION;
       changed = true;
     }
+  }
+  if (manageEconomy || bot.roundPending) {
+    if (playBotJokers(s)) changed = true;
   }
   if (bot.roundPending) {
     bot.lastTurnPlaced = playBotCards(s);
@@ -1012,7 +1144,7 @@ function tileProductionForOwner(s, tile, owner) {
     } else {
       base[chain.resource] = SUPPLIER_OUTPUT * strength * required * (chain.emergencyRate ?? EMERGENCY_RATE);
     }
-    const soilBonus = owner === 'player' && tile.type === 'windmuehle' && s.fertileFields?.[key(tile.x, tile.y)]
+    const soilBonus = tile.type === 'windmuehle' && s.fertileFields?.[key(tile.x, tile.y)]
       ? (base.korn + bonus.korn) * FERTILE_BONUS : 0;
     bonus.korn += soilBonus;
     return { base, bonus, supply: { supplier: chain.supplier, count: suppliers.length, required, active }, ...(soilBonus ? { soilBonus } : {}) };

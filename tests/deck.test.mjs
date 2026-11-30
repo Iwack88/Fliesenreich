@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BOT_TURN_INTERVAL, DECK_CAPACITY, PACKS } from '../src/config.js';
-import { addTile, advanceBotTurn, botPackPriority, buyShopCard, cardCount, canDeleteCard, deleteNextCard, drawCard, migrateState, newState, openPack, placeInitialBotCards, returnHand, runBotTurn, updateBotProduction } from '../src/logic.js';
+import { BANDIT_INTERVAL, BOT_TURN_INTERVAL, DECK_CAPACITY, PACKS } from '../src/config.js';
+import { addTile, advanceBotTurn, botPackPriority, botProductionRates, buyShopCard, cardCount, canDeleteCard, deleteNextCard, drawCard, migrateState, newState, openPack, placeInitialBotCards, returnHand, runBotTurn, updateBotProduction } from '../src/logic.js';
 
 function botEconomy(s) {
   s.tiles = {};
@@ -194,6 +194,123 @@ test('older bot saves gain an empty crafting queue without losing progress', () 
   assert.deepEqual(s.bot.crafting, []);
   assert.equal(s.bot.nextPack, 'natur');
   assert.deepEqual(s.bot.resources, resources);
+});
+
+test('bot uses its bandit jokers only when its territory is threatened', () => {
+  const s = newState();
+  const threatened = addTile(s, 'haus', 55, 55, 'common', 'bot');
+  const camp = addTile(s, 'banditen', 54, 54);
+  camp.target = { x: threatened.x, y: threatened.y };
+  s.bot.deck = ['joker_schutz'];
+  s.bot.deckRarities = ['rare'];
+  assert.equal(runBotTurn(s), true);
+  assert.equal(s.protectedFields['55,55'], true);
+  assert.deepEqual(s.bot.deck, []);
+
+  camp.charges = 3;
+  s.bot.deck = ['joker_banditenschwaeche'];
+  s.bot.deckRarities = ['rare'];
+  addTile(s, 'banditen', 2, 2).charges = 2;
+  assert.equal(runBotTurn(s), true);
+  assert.equal(camp.charges, 1);
+  assert.equal(s.tiles['2,2'].charges, 1);
+  assert.deepEqual(s.bot.deck, []);
+
+  s.bot.deck = ['joker_banditenzeit'];
+  s.bot.deckRarities = ['rare'];
+  s.banditElapsed = BANDIT_INTERVAL / 2;
+  assert.equal(runBotTurn(s), true);
+  assert.equal(s.banditElapsed, 0);
+  assert.deepEqual(s.bot.deck, []);
+
+  s.bot.deck = ['joker_banditenzeit', 'joker_banditenschwaeche'];
+  s.bot.deckRarities = ['rare', 'rare'];
+  s.banditElapsed = 0;
+  camp.charges = 1;
+  assert.equal(runBotTurn(s), false);
+  assert.deepEqual(s.bot.deck, ['joker_banditenzeit', 'joker_banditenschwaeche']);
+});
+
+test('bot plants fertile ground for an upcoming windmill and gains its production bonus', () => {
+  const s = newState();
+  addTile(s, 'feld', 53, 53, 'common', 'bot');
+  addTile(s, 'feld', 54, 53, 'common', 'bot');
+  s.bot.deck = ['joker_fruchtboden', 'windmuehle'];
+  s.bot.deckRarities = ['rare', 'common'];
+  s.bot.roundPending = true;
+  assert.equal(runBotTurn(s, Date.now(), { manageEconomy: false }), true);
+  const windmill = Object.values(s.tiles).find(tile => tile.owner === 'bot' && tile.type === 'windmuehle');
+  assert.ok(windmill);
+  assert.equal(s.fertileFields[`${windmill.x},${windmill.y}`], true);
+  assert.equal(botProductionRates(s).korn, 5);
+  assert.deepEqual(s.bot.deck, []);
+});
+
+test('bot saves the fertile-ground joker until a windmill can use it', () => {
+  const s = newState();
+  addTile(s, 'feld', 53, 53, 'common', 'bot');
+  addTile(s, 'feld', 54, 53, 'common', 'bot');
+  s.bot.deck = ['joker_fruchtboden'];
+  s.bot.deckRarities = ['rare'];
+  assert.equal(runBotTurn(s), false);
+  assert.deepEqual(s.bot.deck, ['joker_fruchtboden']);
+  assert.deepEqual(s.fertileFields, {});
+});
+
+test('bot deletes an unpaired landscape tile only when its territory is nearly full', () => {
+  const s = newState();
+  const half = s.bot.size / 2;
+  const occupied = () => Object.values(s.tiles).filter(tile =>
+    tile.x >= s.bot.x - half && tile.x < s.bot.x + half &&
+    tile.y >= s.bot.y - half && tile.y < s.bot.y + half).length;
+  for (let x = s.bot.x - half; x < s.bot.x + half; x++) for (let y = s.bot.y - half; y < s.bot.y + half; y++) {
+    if (occupied() >= 48) break;
+    if (!s.tiles[`${x},${y}`]) addTile(s, 'gras', x, y, 'common', 'bot');
+  }
+  const before = Object.values(s.tiles).filter(tile => tile.owner === 'bot').length;
+  s.bot.deck = ['joker_loeschen'];
+  s.bot.deckRarities = ['rare'];
+  s.bot.gold = 0;
+  assert.equal(runBotTurn(s), true);
+  assert.equal(Object.values(s.tiles).filter(tile => tile.owner === 'bot').length, before - 1);
+  assert.deepEqual(s.bot.deck, []);
+});
+
+test('bot transforms a spare landscape tile only when it advances a missing production chain', () => {
+  const s = newState();
+  for (const tile of Object.values(s.tiles)) if (tile.owner === 'bot' && tile.type !== 'rathaus') {
+    delete s.tiles[`${tile.x},${tile.y}`];
+  }
+  const land = addTile(s, 'gras', 55, 55, 'common', 'bot');
+  s.bot.deck = ['joker_verwandeln'];
+  s.bot.deckRarities = ['rare'];
+  assert.equal(botPackPriority(s).reason, 'Holz-Produzent fehlt');
+  assert.equal(runBotTurn(s), true);
+  assert.equal(land.type, 'holzfaeller');
+  assert.equal(botPackPriority(s).reason, 'Holz-Zulieferer fehlen');
+  assert.deepEqual(s.bot.deck, []);
+
+  const blocked = newState();
+  blocked.bot.deck = ['joker_verwandeln'];
+  blocked.bot.deckRarities = ['rare'];
+  const ownTiles = structuredClone(blocked.tiles);
+  assert.equal(runBotTurn(blocked), false);
+  assert.deepEqual(blocked.bot.deck, ['joker_verwandeln']);
+  assert.deepEqual(blocked.tiles, ownTiles);
+});
+
+test('bot keeps player-specific jokers until they have an independent bot effect', () => {
+  const s = newState();
+  s.bot.deck = ['joker_freizug', 'joker_shop', 'joker_quest'];
+  s.bot.deckRarities = ['rare', 'rare', 'rare'];
+  const player = structuredClone({
+    gold: s.gold, resources: s.resources, quest: s.quest, shop: s.shop, freeMoves: s.freeMoves,
+  });
+  assert.equal(runBotTurn(s), false);
+  assert.deepEqual(s.bot.deck, ['joker_freizug', 'joker_shop', 'joker_quest']);
+  assert.deepEqual({
+    gold: s.gold, resources: s.resources, quest: s.quest, shop: s.shop, freeMoves: s.freeMoves,
+  }, player);
 });
 
 test('any chosen card can be played or returned without losing its rarity', () => {
