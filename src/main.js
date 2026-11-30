@@ -1799,6 +1799,16 @@ $('btn-grid').onclick = () => {
   showGrid = !showGrid;
   $('btn-grid').setAttribute('aria-pressed', String(showGrid));
 };
+$('btn-center').onclick = () => {
+  const startX = state.playerOrigin ? state.playerOrigin.x + START_SIZE / 2 : 0;
+  const startY = state.playerOrigin ? state.playerOrigin.y + START_SIZE / 2 : 0;
+  const townHall = Object.values(state.tiles)
+    .filter(tile => tile.type === 'rathaus' && tile.owner !== 'bot')
+    .sort((a, b) => Math.hypot(a.x - startX, a.y - startY) - Math.hypot(b.x - startX, b.y - startY))[0];
+  if (!townHall) { toast('Kein eigenes Rathaus gefunden'); return; }
+  cam.x = (townHall.x + 0.5) * TILE;
+  cam.y = (townHall.y + 0.5) * TILE;
+};
 $('btn-owners').setAttribute('aria-pressed', String(showOwners));
 $('btn-owners').onclick = () => {
   showOwners = !showOwners;
