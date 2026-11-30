@@ -1,7 +1,121 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BOT_TURN_INTERVAL, DECK_CAPACITY } from '../src/config.js';
-import { addTile, advanceBotTurn, buyShopCard, cardCount, canDeleteCard, deleteNextCard, drawCard, migrateState, newState, openPack, placeInitialBotCards, returnHand, runBotTurn } from '../src/logic.js';
+import { BOT_TURN_INTERVAL, DECK_CAPACITY, PACKS } from '../src/config.js';
+import { addTile, advanceBotTurn, buyShopCard, cardCount, canDeleteCard, deleteNextCard, drawCard, migrateState, newState, openPack, placeInitialBotCards, returnHand, runBotTurn, updateBotProduction } from '../src/logic.js';
+
+test('bot starts one affordable pack in its active round using only its resources', () => {
+  const s = newState();
+  placeInitialBotCards(s);
+  Object.assign(s.bot.resources, { holz: 100, korn: 100, werkzeug: 100 });
+  const player = structuredClone({ ...s, bot: null });
+  assert.equal(runBotTurn(s, 1000, { manageEconomy: false }), false);
+  assert.equal(advanceBotTurn(s, BOT_TURN_INTERVAL - 1), false);
+  assert.deepEqual(s.bot.crafting, []);
+  const before = Date.now();
+  assert.equal(advanceBotTurn(s, 1), true);
+  assert.equal(s.bot.crafting.length, 1);
+  const job = s.bot.crafting[0];
+  assert.equal(job.pack, 'natur');
+  assert.equal(job.duration, PACKS.natur.duration);
+  assert.ok(job.endsAt >= before + job.duration);
+  assert.equal(s.bot.resources.holz, 70);
+  assert.equal(s.bot.resources.korn, 75);
+  assert.equal(s.bot.resources.werkzeug, 70);
+  assert.equal(runBotTurn(s), false);
+  assert.deepEqual({ ...s, bot: null }, player);
+});
+
+test('bot pack finishes offline once without a production tick or affecting the player', t => {
+  const s = newState();
+  placeInitialBotCards(s);
+  Object.assign(s.bot.resources, { holz: 100, korn: 100, werkzeug: 100 });
+  runBotTurn(s, 1000);
+  const end = s.bot.crafting[0].endsAt;
+  s.bot.productionAt = end - 1;
+  const loaded = JSON.parse(JSON.stringify(s));
+  migrateState(loaded, end - 1);
+  const player = structuredClone({ ...loaded, bot: null });
+  const resources = structuredClone(loaded.bot.resources);
+  assert.equal(runBotTurn(loaded, end - 1), false);
+  assert.deepEqual(loaded.bot.resources, resources);
+  t.mock.method(Math, 'random', () => 0);
+  assert.equal(updateBotProduction(loaded, end - 1), false);
+  assert.deepEqual(loaded.bot.deck, []);
+  assert.equal(updateBotProduction(loaded, end), true);
+  assert.deepEqual(loaded.bot.deck, ['wald', 'wald']);
+  assert.deepEqual(loaded.bot.deckRarities, ['common', 'common']);
+  assert.deepEqual(loaded.bot.crafting, []);
+  assert.equal(loaded.bot.roundPending, true);
+  assert.deepEqual({ ...loaded, bot: null }, player);
+  const finished = JSON.parse(JSON.stringify(loaded));
+  migrateState(finished, end);
+  assert.equal(updateBotProduction(finished, end), false);
+  assert.deepEqual(finished.bot.deck, loaded.bot.deck);
+  runBotTurn(finished, end, { manageEconomy: false });
+  assert.equal(finished.bot.lastTurnPlaced, 2);
+  assert.deepEqual(finished.bot.deck, []);
+});
+
+test('bot alternates affordable pack types and keeps unplayable joker cards', t => {
+  const s = newState();
+  placeInitialBotCards(s);
+  t.mock.method(Math, 'random', () => 0);
+  let now = s.bot.productionAt;
+  for (const pack of ['natur', 'basis', 'humancity', 'natur']) {
+    Object.assign(s.bot.resources, { holz: 100, korn: 100, werkzeug: 100 });
+    runBotTurn(s, now);
+    assert.equal(s.bot.crafting[0].pack, pack);
+    now += PACKS[pack].duration;
+    updateBotProduction(s, now);
+    assert.ok(s.bot.deck.length >= 2);
+    assert.ok(s.bot.deck.every(card => PACKS[pack].weights[card]));
+    assert.equal(s.bot.deckRarities.length, s.bot.deck.length);
+    assert.equal(s.bot.roundPending, true);
+    runBotTurn(s, now, { manageEconomy: false });
+    assert.deepEqual(s.bot.deck, []);
+  }
+  t.mock.restoreAll();
+  t.mock.method(Math, 'random', () => 0.99);
+  s.bot.nextPack = 'humancity';
+  Object.assign(s.bot.resources, { holz: 100, korn: 100, werkzeug: 100 });
+  runBotTurn(s, now);
+  updateBotProduction(s, now + PACKS.humancity.duration);
+  assert.deepEqual(s.bot.deck, ['joker_banditenschwaeche', 'joker_banditenschwaeche']);
+  assert.equal(s.bot.roundPending, false);
+});
+
+test('bot refuses unaffordable or space-blocked packs and falls back to an affordable pack', () => {
+  const s = newState();
+  placeInitialBotCards(s);
+  Object.assign(s.bot.resources, { holz: 29, korn: 25, werkzeug: 30 });
+  assert.equal(runBotTurn(s), false);
+  assert.deepEqual(s.bot.crafting, []);
+  s.bot.nextPack = 'humancity';
+  s.bot.resources.holz = 30;
+  assert.equal(runBotTurn(s, 1000), true);
+  assert.equal(s.bot.crafting[0].pack, 'natur');
+  s.bot.crafting = [];
+  Object.assign(s.bot.resources, { holz: 100, korn: 100, werkzeug: 100 });
+  s.bot.gold = 0;
+  for (let x = 52; x < 60; x++) for (let y = 52; y < 60; y++) {
+    if (!s.tiles[`${x},${y}`]) addTile(s, 'gras', x, y, 'common', 'bot');
+  }
+  const before = structuredClone(s.bot.resources);
+  assert.equal(runBotTurn(s), false);
+  assert.deepEqual(s.bot.crafting, []);
+  assert.deepEqual(s.bot.resources, before);
+});
+
+test('older bot saves gain an empty crafting queue without losing progress', () => {
+  const s = newState();
+  delete s.bot.crafting;
+  delete s.bot.nextPack;
+  const resources = structuredClone(s.bot.resources);
+  migrateState(s);
+  assert.deepEqual(s.bot.crafting, []);
+  assert.equal(s.bot.nextPack, 'natur');
+  assert.deepEqual(s.bot.resources, resources);
+});
 
 test('any chosen card can be played or returned without losing its rarity', () => {
   const s = newState();

@@ -137,7 +137,7 @@ test('bot waits for its turn after loading and expands even without pending card
   placeInitialBotCards(s);
   fillBotTo(s, 64);
   s.bot.roundPending = false;
-  assert.equal(runBotTurn(s, 1000, { manageTerritory: false }), false);
+  assert.equal(runBotTurn(s, 1000, { manageEconomy: false }), false);
   assert.equal(advanceBotTurn(s, BOT_TURN_INTERVAL - 1), false);
   assert.equal(s.bot.size, 8);
   assert.equal(advanceBotTurn(s, 1), true);

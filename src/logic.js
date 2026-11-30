@@ -57,6 +57,8 @@ export function newState() {
   s.bot.gold = START_GOLD;
   s.bot.resources = { ...START_RESOURCES };
   s.bot.research = { completed: false, endsAt: null };
+  s.bot.crafting = [];
+  s.bot.nextPack = 'natur';
   s.bot.deck = [...s.deck];
   s.bot.deckRarities = [...s.deckRarities];
   s.bot.productionAt = s.productionAt;
@@ -159,6 +161,8 @@ export function migrateState(s, now = Date.now()) {
     if (s.bot.gold == null) { s.bot.gold = START_GOLD; changed = true; }
     if (!s.bot.resources) { s.bot.resources = { ...START_RESOURCES }; changed = true; }
     if (!s.bot.research) { s.bot.research = { completed: false, endsAt: null }; changed = true; }
+    if (!Array.isArray(s.bot.crafting)) { s.bot.crafting = []; changed = true; }
+    if (!BOT_PACKS.includes(s.bot.nextPack)) { s.bot.nextPack = 'natur'; changed = true; }
     for (const [id, amount] of Object.entries(START_RESOURCES)) {
       if (s.bot.resources[id] == null) { s.bot.resources[id] = amount; changed = true; }
     }
@@ -690,11 +694,27 @@ export function playBotCards(s) {
   return placed;
 }
 
-export function runBotTurn(s, now = Date.now(), { manageTerritory = true } = {}) {
+const BOT_PACKS = ['natur', 'basis', 'humancity'];
+
+function startBotPack(s, now) {
+  const bot = s.bot;
+  if (bot.crafting.length || bot.roundPending || !botTerritoryStatus(s).free) return false;
+  const first = BOT_PACKS.indexOf(bot.nextPack);
+  for (let offset = 0; offset < BOT_PACKS.length; offset++) {
+    const index = (first + offset) % BOT_PACKS.length;
+    const pack = BOT_PACKS[index];
+    if (!queuePack(bot, pack, now)) continue;
+    bot.nextPack = BOT_PACKS[(index + 1) % BOT_PACKS.length];
+    return true;
+  }
+  return false;
+}
+
+export function runBotTurn(s, now = Date.now(), { manageEconomy = true } = {}) {
   const bot = s.bot;
   if (!bot) return false;
   let changed = false;
-  if (manageTerritory) {
+  if (manageEconomy) {
     const territory = botTerritoryStatus(s);
     if ((territory.isNearlyFull || territory.isFull) && expandBotTerritory(s)) changed = true;
     if (bot.size === EXPANDED_SIZE && bot.research && !bot.research.completed &&
@@ -704,11 +724,14 @@ export function runBotTurn(s, now = Date.now(), { manageTerritory = true } = {})
       changed = true;
     }
   }
-  if (!bot.roundPending) return changed;
-  bot.lastTurnPlaced = playBotCards(s);
-  bot.turnCount = (bot.turnCount || 0) + 1;
-  bot.roundPending = bot.deck.some(type => TILES[type] && type !== 'banditen' && type !== 'rathaus');
-  return true;
+  if (bot.roundPending) {
+    bot.lastTurnPlaced = playBotCards(s);
+    bot.turnCount = (bot.turnCount || 0) + 1;
+    bot.roundPending = bot.deck.some(type => TILES[type] && type !== 'banditen' && type !== 'rathaus');
+    changed = true;
+  }
+  if (manageEconomy && startBotPack(s, now)) changed = true;
+  return changed;
 }
 
 export function advanceBotTurn(s, elapsed) {
@@ -1162,6 +1185,17 @@ export function updateBotProduction(s, now = Date.now()) {
     bot.research.endsAt = null;
     changed = true;
   }
+  const finished = bot.crafting.filter(job => job.endsAt <= now);
+  for (const job of finished) {
+    const cards = rollPackCards(job.pack).filter(card => card !== 'banditen_niete');
+    bot.deck.push(...cards);
+    bot.deckRarities.push(...cards.map(rollRarity));
+    if (cards.some(card => TILES[card])) bot.roundPending = true;
+  }
+  if (finished.length) {
+    bot.crafting = bot.crafting.filter(job => job.endsAt > now);
+    changed = true;
+  }
   const ticks = Math.floor((now - bot.productionAt) / PRODUCTION_INTERVAL);
   if (!ticks) return changed;
   const rates = botProductionRates(s);
@@ -1331,7 +1365,7 @@ export function maxStartablePacks(s, packId) {
   return Math.max(0, Math.min(affordable, MAX_CRAFT_JOBS - s.crafting.length));
 }
 
-export function startPack(s, packId, now = Date.now()) {
+function queuePack(s, packId, now) {
   if (!canStartPack(s, packId)) return false;
   for (const [id, amount] of Object.entries(PACKS[packId].cost)) {
     if (id === 'gold') s.gold -= amount;
@@ -1339,6 +1373,11 @@ export function startPack(s, packId, now = Date.now()) {
   }
   const duration = craftDuration(packId);
   s.crafting.push({ pack: packId, duration, endsAt: now + duration });
+  return true;
+}
+
+export function startPack(s, packId, now = Date.now()) {
+  if (!queuePack(s, packId, now)) return false;
   recordQuestEvent(s, 'craft', now);
   return true;
 }
@@ -1360,24 +1399,28 @@ export function startRecovery(s, now = Date.now()) {
   return true;
 }
 
+function rollPackCards(packId) {
+  let drawn;
+  if (packId === 'starthilfe') {
+    drawn = ['holzfaeller', 'windmuehle', Math.random() < 0.5 ? 'wald' : 'feld'];
+  } else {
+    const pack = PACKS[packId];
+    if (!pack) throw new Error(`Unbekanntes Pack: ${packId}`);
+    packChances(pack);
+    const valuePool = Object.entries(pack.weights);
+    drawn = [pickWeighted(valuePool), pickWeighted(valuePool)];
+    const third = Math.random();
+    if (third < pack.hazardChance) drawn.push('banditen_niete');
+    else if (third < pack.hazardChance + pack.extraChance) drawn.push(pickWeighted(valuePool));
+  }
+  return shuffled(drawn);
+}
+
 export function openPack(s, packId) {
   if (!s.packs[packId]) return null;
   if (!s.pendingPacks) s.pendingPacks = {};
   if (!s.pendingPacks[packId]) {
-    let drawn;
-    if (packId === 'starthilfe') {
-      drawn = ['holzfaeller', 'windmuehle', Math.random() < 0.5 ? 'wald' : 'feld'];
-    } else {
-      const pack = PACKS[packId];
-      if (!pack) throw new Error(`Unbekanntes Pack: ${packId}`);
-      packChances(pack);
-      const valuePool = Object.entries(pack.weights);
-      drawn = [pickWeighted(valuePool), pickWeighted(valuePool)];
-      const third = Math.random();
-      if (third < pack.hazardChance) drawn.push('banditen_niete');
-      else if (third < pack.hazardChance + pack.extraChance) drawn.push(pickWeighted(valuePool));
-    }
-    s.pendingPacks[packId] = shuffled(drawn);
+    s.pendingPacks[packId] = rollPackCards(packId);
   }
   const cards = s.pendingPacks[packId];
   const values = cards.filter(card => card !== 'banditen_niete');
