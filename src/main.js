@@ -1,5 +1,5 @@
 import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_TURN_INTERVAL, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, FERTILE_BONUS, START_SIZE, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=47';
-import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTerritoryStatus, tileAt, worldOrigin, inPlayerTerritory, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, expandWorld, startResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=62';
+import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTerritoryStatus, tileAt, worldOrigin, inPlayerTerritory, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, expandWorld, startResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=63';
 
 const SAVE_KEY = 'fliesenreich-save-v9';
 const TILE = 96;
@@ -16,7 +16,7 @@ let state = loadedState || newState();
 if (loadedState && migrateState(state)) save();
 if (updateAllProduction(state)) save();
 if (placeInitialBotCards(state)) save();
-if (runBotTurn(state)) save();
+if (runBotTurn(state, Date.now(), { manageTerritory: false })) save();
 
 function updateAllProduction(s) {
   const playerChanged = updateProduction(s);
@@ -1002,13 +1002,16 @@ function updateDevStatus() {
   const playableCards = bot.deck.filter(type => TILES[type] && type !== 'banditen' && type !== 'rathaus').length;
   const territory = botTerritoryStatus(state);
   const territoryStatus = territory.isFull ? 'voll' : territory.isNearlyFull ? 'fast voll' : 'Platz vorhanden';
+  const botResearch = bot.research.completed ? 'erforscht' : bot.research.endsAt != null
+    ? `läuft · ${formatTime(bot.research.endsAt - Date.now())}` : 'noch nicht begonnen';
   const lastTurn = bot.turnCount
     ? `${bot.lastTurnPlaced || 0} ${bot.lastTurnPlaced === 1 ? 'Tile' : 'Tiles'} gesetzt`
     : 'Noch keine Bot-Runde';
   status.textContent = [
     '🤖 Bot-Status',
     `Karten auf Vorrat: ${bot.deck.length} (${playableCards} platzierbar)`,
-    `Gebiet: ${territory.occupied}/${territory.capacity} belegt · ${territory.free} frei · ${territoryStatus}`,
+    `Gebiet ${bot.size}×${bot.size}: ${territory.occupied}/${territory.capacity} belegt · ${territory.free} frei · ${territoryStatus}`,
+    `Bot-Forschung: ${botResearch}`,
     `Nächste Runde: ${formatTime(BOT_TURN_INTERVAL - (bot.roundElapsed || 0))} · ${bot.roundPending ? 'Karten warten auf Platzierung' : 'keine Karten ausstehend'}`,
     `Letzte Runde (${bot.turnCount || 0}): ${lastTurn}`,
     ...resources.map(([name, amount]) => `${name}: ${fmt(amount)}`),
@@ -1644,8 +1647,9 @@ function syncBandits() {
   activeSince = now;
   if (!elapsed) return;
   const botTurns = state.bot?.turnCount || 0;
+  if ((state.bot?.roundElapsed || 0) + elapsed >= BOT_TURN_INTERVAL ||
+      state.banditElapsed + elapsed >= BANDIT_INTERVAL) syncProduction();
   advanceBotTurn(state, elapsed);
-  if (state.banditElapsed + elapsed >= BANDIT_INTERVAL) syncProduction();
   const { captured, expired, ticks } = advanceBandits(state, elapsed);
   advanceShop(state, elapsed);
   updateShopView();

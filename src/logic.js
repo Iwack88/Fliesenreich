@@ -56,6 +56,7 @@ export function newState() {
   s.deckRarities = s.deck.map(rollRarity);
   s.bot.gold = START_GOLD;
   s.bot.resources = { ...START_RESOURCES };
+  s.bot.research = { completed: false, endsAt: null };
   s.bot.deck = [...s.deck];
   s.bot.deckRarities = [...s.deckRarities];
   s.bot.productionAt = s.productionAt;
@@ -157,6 +158,7 @@ export function migrateState(s, now = Date.now()) {
   if (s.bot) {
     if (s.bot.gold == null) { s.bot.gold = START_GOLD; changed = true; }
     if (!s.bot.resources) { s.bot.resources = { ...START_RESOURCES }; changed = true; }
+    if (!s.bot.research) { s.bot.research = { completed: false, endsAt: null }; changed = true; }
     for (const [id, amount] of Object.entries(START_RESOURCES)) {
       if (s.bot.resources[id] == null) { s.bot.resources[id] = amount; changed = true; }
     }
@@ -337,6 +339,42 @@ function inPlayerArea(s, size, x, y) {
   if (!s.playerOrigin) return inBounds(size, x, y);
   return x >= s.playerOrigin.x && x < s.playerOrigin.x + size &&
     y >= s.playerOrigin.y && y < s.playerOrigin.y + size;
+}
+
+function expandBotTerritory(s) {
+  const bot = s.bot;
+  const size = bot.size === START_SIZE ? EXPANDED_SIZE :
+    bot.size === EXPANDED_SIZE && bot.research?.completed ? RESEARCHED_SIZE : null;
+  if (!size) return false;
+  const cost = size === EXPANDED_SIZE ? EXPANSION_COST : RESEARCHED_EXPANSION_COST;
+  if (bot.gold < cost || size > s.size) return false;
+
+  const origin = worldOrigin(s);
+  const half = size / 2;
+  const x = Math.max(origin.x + half, Math.min(bot.x, origin.x + s.size - half));
+  const y = Math.max(origin.y + half, Math.min(bot.y, origin.y + s.size - half));
+  const playerX = s.playerOrigin?.x ?? -RESEARCHED_SIZE / 2;
+  const playerY = s.playerOrigin?.y ?? -RESEARCHED_SIZE / 2;
+  if (x - half < playerX + RESEARCHED_SIZE && x + half > playerX &&
+      y - half < playerY + RESEARCHED_SIZE && y + half > playerY) return false;
+  const oldHalf = bot.size / 2;
+  if (bot.x - oldHalf < x - half || bot.x + oldHalf > x + half ||
+      bot.y - oldHalf < y - half || bot.y + oldHalf > y + half) return false;
+  for (let px = x - half; px < x + half; px++) {
+    for (let py = y - half; py < y + half; py++) {
+      if (px >= bot.x - oldHalf && px < bot.x + oldHalf &&
+          py >= bot.y - oldHalf && py < bot.y + oldHalf) continue;
+      const field = key(px, py);
+      if ((s.tiles[field] && s.tiles[field].owner !== 'bot') || s.specialSlots?.[field] ||
+          s.protectedFields?.[field] || s.fertileFields?.[field]) return false;
+    }
+  }
+
+  bot.x = x;
+  bot.y = y;
+  bot.size = size;
+  bot.gold -= cost;
+  return true;
 }
 
 function addLandTiles(s, oldSize, count) {
@@ -652,9 +690,21 @@ export function playBotCards(s) {
   return placed;
 }
 
-export function runBotTurn(s) {
+export function runBotTurn(s, now = Date.now(), { manageTerritory = true } = {}) {
   const bot = s.bot;
-  if (!bot?.roundPending) return false;
+  if (!bot) return false;
+  let changed = false;
+  if (manageTerritory) {
+    const territory = botTerritoryStatus(s);
+    if ((territory.isNearlyFull || territory.isFull) && expandBotTerritory(s)) changed = true;
+    if (bot.size === EXPANDED_SIZE && bot.research && !bot.research.completed &&
+        bot.research.endsAt == null && bot.resources.forschung >= RESEARCH_COST) {
+      bot.resources.forschung -= RESEARCH_COST;
+      bot.research.endsAt = now + RESEARCH_DURATION;
+      changed = true;
+    }
+  }
+  if (!bot.roundPending) return changed;
   bot.lastTurnPlaced = playBotCards(s);
   bot.turnCount = (bot.turnCount || 0) + 1;
   bot.roundPending = bot.deck.some(type => TILES[type] && type !== 'banditen' && type !== 'rathaus');
@@ -1104,6 +1154,11 @@ export function updateBotProduction(s, now = Date.now()) {
   let changed = false;
   if (now < bot.productionAt) {
     bot.productionAt = now;
+    changed = true;
+  }
+  if (bot.research && !bot.research.completed && bot.research.endsAt != null && bot.research.endsAt <= now) {
+    bot.research.completed = true;
+    bot.research.endsAt = null;
     changed = true;
   }
   const ticks = Math.floor((now - bot.productionAt) / PRODUCTION_INTERVAL);
