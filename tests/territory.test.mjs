@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PRODUCTION_INTERVAL, START_DECK, START_GOLD, START_RESOURCES } from '../src/config.js';
-import { activateGuard, addTile, botProductionRates, botStorageCapacity, drawCard, expandWorld, inPlayerTerritory, migrateState, moveOptions, moveTile, newState, partnersOf, placeHand, placeInitialBotCards, playBotCards, planBandits, productionRates, storageCapacity, tileProduction, updateBotProduction, useJoker, worldOrigin } from '../src/logic.js';
+import { activateGuard, addTile, botProductionRates, botStorageCapacity, drawCard, expandWorld, inPlayerTerritory, migrateState, moveOptions, moveTile, newState, partnersOf, placeHand, placeInitialBotCards, playBotCards, planBandits, productionRates, setBotDifficulty, storageCapacity, tileProduction, updateBotProduction, useJoker, worldOrigin } from '../src/logic.js';
 
 test('new world has separate 8×8 territories on a 64×64 map', () => {
   const s = newState();
@@ -193,6 +193,40 @@ test('bot keeps playable cards when its territory has no open field', () => {
   assert.equal(playBotCards(s), 0);
   assert.deepEqual(s.bot.deck, ['feld']);
   assert.deepEqual(s.bot.deckRarities, ['rare']);
+});
+
+test('bot difficulty can change live and replaces instead of stacking resource bonuses', () => {
+  const s = newState();
+  assert.equal(s.bot.difficulty, 'easy');
+  assert.equal(setBotDifficulty(s, 'medium'), true);
+  assert.equal(s.bot.difficulty, 'medium');
+  assert.equal(s.bot.resourceBonusApplied, 500);
+  assert.equal(s.bot.gold, START_GOLD + 500);
+  assert.equal(s.bot.resources.holz, START_RESOURCES.holz + 500);
+  assert.equal(setBotDifficulty(s, 'hard'), true);
+  assert.equal(s.bot.difficulty, 'hard');
+  assert.equal(s.bot.resourceBonusApplied, 1000);
+  assert.equal(s.bot.gold, START_GOLD + 1000);
+  assert.equal(s.bot.resources.holz, START_RESOURCES.holz + 1000);
+  assert.equal(setBotDifficulty(s, 'easy'), true);
+  assert.equal(s.bot.resourceBonusApplied, 0);
+  assert.equal(s.bot.gold, START_GOLD);
+  assert.equal(s.bot.resources.holz, START_RESOURCES.holz);
+  assert.equal(setBotDifficulty(s, 'impossible'), false);
+  assert.equal(s.bot.difficulty, 'easy');
+});
+
+test('difficulty migration defaults old saves to easy and preserves bot progress', () => {
+  const s = newState();
+  s.bot.gold = 123;
+  s.bot.resources.holz = 45;
+  delete s.bot.difficulty;
+  delete s.bot.resourceBonusApplied;
+  migrateState(s);
+  assert.equal(s.bot.difficulty, 'easy');
+  assert.equal(s.bot.resourceBonusApplied, 0);
+  assert.equal(s.bot.gold, 123);
+  assert.equal(s.bot.resources.holz, 45);
 });
 
 test('expansion grows from the corner and preserves the original territory', () => {

@@ -28,6 +28,11 @@ export const SWAP_COST = 50;
 export const FREE_MOVE_JOKER = 5;
 export const DECK_CAPACITY = 6;
 export const BOT_TURN_INTERVAL = 30 * 60 * 1000;
+export const BOT_DIFFICULTIES = {
+  easy: { name: 'Easy', resourceBonus: 0, lookAhead: 0 },
+  medium: { name: 'Medium', resourceBonus: 500, lookAhead: 1 },
+  hard: { name: 'Hard', resourceBonus: 1000, lookAhead: 2 },
+};
 export const INSTANT_JOKERS = ['joker_banditenzeit', 'joker_banditenschwaeche', 'joker_shop', 'joker_freizug', 'joker_quest'];
 export const LAND_TYPES = ['gras', 'erde', 'wasser', 'berge'];
 

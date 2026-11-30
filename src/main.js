@@ -1,5 +1,5 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, DELETE_CARD_REWARD, FORTIFY_COST, FERTILE_BONUS, START_SIZE, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=44';
-import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, tileAt, worldOrigin, inPlayerTerritory, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, expandWorld, startResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=59';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, FERTILE_BONUS, START_SIZE, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=46';
+import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, tileAt, worldOrigin, inPlayerTerritory, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, expandWorld, startResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=60';
 
 const SAVE_KEY = 'fliesenreich-save-v9';
 const TILE = 96;
@@ -952,6 +952,33 @@ $('btn-new-game').onclick = () => {
   };
   body.append(cancel, confirm);
 };
+
+function showDevMenu() {
+  const body = openOverlay('Entwickler-Menü', 'dev');
+  body.innerHTML = '<p>Schwierigkeit des Bots – jederzeit änderbar.</p>';
+  const levels = document.createElement('div');
+  levels.className = 'dev-difficulty';
+  for (const [id, difficulty] of Object.entries(BOT_DIFFICULTIES)) {
+    const button = document.createElement('button');
+    button.className = 'dev-difficulty-option';
+    button.dataset.botDifficulty = id;
+    button.textContent = `${difficulty.name} · +${difficulty.resourceBonus} Ressourcen`;
+    button.classList.toggle('active', state.bot?.difficulty === id);
+    button.onclick = () => {
+      if (!setBotDifficulty(state, id)) return;
+      save();
+      showDevMenu();
+      toast(`Bot-Schwierigkeit: ${difficulty.name}`);
+    };
+    levels.appendChild(button);
+  }
+  body.appendChild(levels);
+  const note = document.createElement('p');
+  note.className = 'pack-chances';
+  note.textContent = 'Easy plant nicht voraus und erhält keinen Bonus. Medium erhält +500 pro Rohstoff und plant einen Zug voraus. Hard erhält +1000 pro Rohstoff und plant zwei Schritte voraus.';
+  body.appendChild(note);
+}
+$('btn-dev').onclick = showDevMenu;
 
 const costText = (cost) => `${cost} ${GOLD_ICON}`;
 

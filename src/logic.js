@@ -1,4 +1,4 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_WEIGHTS, START_LAND_TILES, EXPANSION_LAND_TILES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, BOT_TURN_INTERVAL, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, FERTILE_BONUS, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, BOT_START, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, DECK_CAPACITY, MAX_CRAFT_JOBS } from './config.js?v=45';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_WEIGHTS, START_LAND_TILES, EXPANSION_LAND_TILES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, BOT_TURN_INTERVAL, BOT_DIFFICULTIES, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, FERTILE_BONUS, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, BOT_START, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, DECK_CAPACITY, MAX_CRAFT_JOBS } from './config.js?v=46';
 
 const key = (x, y) => `${x},${y}`;
 export const DIRS4 = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -52,7 +52,7 @@ function shuffled(arr) {
 }
 
 export function newState() {
-  const s = { gold: START_GOLD, resources: { ...START_RESOURCES }, research: { completed: false, endsAt: null }, productionAt: Date.now(), banditElapsed: 0, packs: {}, crafting: [], size: WORLD_SIZE, influenceSize: START_SIZE, playerOrigin: { x: -START_SIZE / 2, y: -START_SIZE / 2 }, bot: { ...BOT_START, roundElapsed: 0, roundPending: false }, nextId: 1, tiles: {}, hand: null, deck: shuffled(Object.entries(START_DECK).flatMap(([id, n]) => Array(n).fill(id))) };
+  const s = { gold: START_GOLD, resources: { ...START_RESOURCES }, research: { completed: false, endsAt: null }, productionAt: Date.now(), banditElapsed: 0, packs: {}, crafting: [], size: WORLD_SIZE, influenceSize: START_SIZE, playerOrigin: { x: -START_SIZE / 2, y: -START_SIZE / 2 }, bot: { ...BOT_START, roundElapsed: 0, roundPending: false, difficulty: 'easy', resourceBonusApplied: 0 }, nextId: 1, tiles: {}, hand: null, deck: shuffled(Object.entries(START_DECK).flatMap(([id, n]) => Array(n).fill(id))) };
   s.deckRarities = s.deck.map(rollRarity);
   s.bot.gold = START_GOLD;
   s.bot.resources = { ...START_RESOURCES };
@@ -174,6 +174,8 @@ export function migrateState(s, now = Date.now()) {
       s.bot.roundPending = s.bot.deck.some(type => TILES[type] && type !== 'banditen' && type !== 'rathaus');
       changed = true;
     }
+    if (!BOT_DIFFICULTIES[s.bot.difficulty]) { s.bot.difficulty = 'easy'; changed = true; }
+    if (s.bot.resourceBonusApplied == null) { s.bot.resourceBonusApplied = 0; changed = true; }
   }
   if (!s.protectedFields) {
     s.protectedFields = {};
@@ -503,6 +505,22 @@ export function placeHand(s, x, y, now = Date.now()) {
 const NEIGHBORS = [-1, 0, 1].flatMap(dx => [-1, 0, 1].map(dy => [dx, dy])).filter(([dx, dy]) => dx || dy);
 const sameOwner = (a, b) => (a.owner || 'player') === (b.owner || 'player');
 
+export function setBotDifficulty(s, difficulty) {
+  if (!BOT_DIFFICULTIES[difficulty]) return false;
+  if (!s.bot) s.bot = { ...BOT_START };
+  const oldBonus = s.bot.resourceBonusApplied || 0;
+  const newBonus = BOT_DIFFICULTIES[difficulty].resourceBonus;
+  const delta = newBonus - oldBonus;
+  s.bot.gold = Math.max(0, s.bot.gold + delta);
+  s.bot.resources ||= { ...START_RESOURCES };
+  for (const id of ['holz', 'korn', 'werkzeug', 'eisen', 'waffen']) {
+    s.bot.resources[id] = Math.max(0, (s.bot.resources[id] || 0) + delta);
+  }
+  s.bot.difficulty = difficulty;
+  s.bot.resourceBonusApplied = newBonus;
+  return true;
+}
+
 export function placeInitialBotCards(s) {
   const bot = s.bot;
   if (!bot || bot.initialPlacementDone) return false;
@@ -535,6 +553,7 @@ export function placeInitialBotCards(s) {
 export function playBotCards(s) {
   const bot = s.bot;
   if (!bot || !Array.isArray(bot.deck) || !Array.isArray(bot.deckRarities)) return 0;
+  const difficulty = BOT_DIFFICULTIES[bot.difficulty] || BOT_DIFFICULTIES.easy;
   let placed = 0;
   const half = bot.size / 2;
   while (true) {
@@ -550,6 +569,7 @@ export function playBotCards(s) {
         for (const neighbor of NEIGHBORS.map(([dx, dy]) => tileAt(s, x + dx, y + dy)).filter(Boolean)) {
           if (chain?.supplier === neighbor.type || SUPPLY_CHAINS[neighbor.type]?.supplier === type) score += 4;
         }
+        score += difficulty.lookAhead * tileStrength(candidate);
         const distance = Math.abs(x - bot.x) + Math.abs(y - bot.y);
         if (!best || score > best.score || (score === best.score && distance < best.distance)) {
           best = { index: i, type, x, y, rarity: bot.deckRarities[i], score, distance };
