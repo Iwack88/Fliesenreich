@@ -33,6 +33,32 @@ test('bot starts with independent resources and the same cards and rarities as t
   assert.equal(s.deckRarities.length, 6);
 });
 
+test('a new game resets the bot state instead of carrying over progress', () => {
+  const old = newState();
+  old.bot.difficulty = 'hard';
+  old.bot.resourceBonusApplied = 1000;
+  old.bot.gold = 999;
+  old.bot.resources.holz = 99;
+  old.bot.deck = ['haus'];
+  old.bot.deckRarities = ['epic'];
+  old.bot.roundElapsed = 12345;
+  old.bot.turnCount = 8;
+  old.bot.lastTurnPlaced = 4;
+  placeInitialBotCards(old);
+
+  const fresh = newState();
+  placeInitialBotCards(fresh);
+  assert.equal(fresh.bot.difficulty, 'easy');
+  assert.equal(fresh.bot.resourceBonusApplied, 0);
+  assert.equal(fresh.bot.gold, START_GOLD);
+  assert.deepEqual(fresh.bot.resources, START_RESOURCES);
+  assert.equal(fresh.bot.roundElapsed, 0);
+  assert.equal(fresh.bot.turnCount, 0);
+  assert.equal(fresh.bot.lastTurnPlaced, 0);
+  assert.equal(fresh.bot.deck.length, 0);
+  assert.equal(Object.values(fresh.tiles).filter(tile => tile.owner === 'bot').length, 7);
+});
+
 test('older bot saves receive starter inventory once without changing the player or resetting bot progress', () => {
   const s = newState();
   s.bot = { x: s.bot.x, y: s.bot.y, size: s.bot.size };

@@ -938,6 +938,7 @@ $('btn-new-game').onclick = () => {
     localStorage.setItem(SAVE_KEY, JSON.stringify(newGame));
     state = newGame;
     activeSince = document.visibilityState === 'visible' ? performance.now() : null;
+    queueKey = '';
     cam = initialCamera();
     selected = null;
     moveMode = null;
