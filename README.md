@@ -4,7 +4,7 @@ Bau-/Management-Spiel mit Tiles. Die Inselgrafik `assets/game-background.jpg` bi
 
 ## Spielfeld
 
-Das Test-Spielfeld ist 64×64 Felder groß. Spieler und ein zunächst inaktiver Bot starten mit jeweils einem 8×8-Einflussgebiet und einem Rathaus: Blau markiert das eigene Gebiet, Rot das des Bots. Bei neuen Spielen liegt das Spielergebiet in einer Ecke; bestehende Spielstände bleiben unverändert. Das eigene Gebiet enthält zusätzlich einen Wachturm und 12 zufällig verteilte Landschafts-Tiles. Boni zählen für passende Nachbarn einschließlich diagonaler Felder. Der Bot baut und produziert in dieser ersten Testphase nicht; Kämpfe gibt es noch nicht. Der bisherige lokale Spielstand wird einmalig zurückgesetzt.
+Das Test-Spielfeld ist 64×64 Felder groß. Spieler und ein zunächst inaktiver Bot starten mit jeweils einem 8×8-Einflussgebiet und einem Rathaus: Blau markiert das eigene Gebiet, Rot das des Bots. Bei neuen Spielen liegt das Spielergebiet in einer Ecke; bestehende Spielstände bleiben unverändert. Das eigene Gebiet enthält zusätzlich einen Wachturm und 12 zufällig verteilte Landschafts-Tiles. Boni zählen für passende Nachbarn einschließlich diagonaler Felder. Der Bot besitzt einen eigenen Ressourcen- und Kartenvorrat; in älteren Spielständen erhält er die Startwerte und sechs Common-Startkarten. Er baut und produziert noch nicht, erhält noch keinen Kartennachschub und kämpft nicht.
 
 Mit **🎨 Tile-Besitz** in der Werkzeugleiste lässt sich eine transparente Einfärbung der belegten Tiles einschalten: eigene Tiles blau, Bot-Tiles rot. Banditencamps bleiben neutral. Die Einstellung bleibt im Browser gespeichert.
 

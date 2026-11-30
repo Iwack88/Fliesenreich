@@ -44,6 +44,10 @@ function shuffled(arr) {
 export function newState() {
   const s = { gold: START_GOLD, resources: { ...START_RESOURCES }, research: { completed: false, endsAt: null }, productionAt: Date.now(), banditElapsed: 0, packs: {}, crafting: [], size: WORLD_SIZE, influenceSize: START_SIZE, playerOrigin: { x: -START_SIZE / 2, y: -START_SIZE / 2 }, bot: { ...BOT_START }, nextId: 1, tiles: {}, hand: null, deck: shuffled(Object.entries(START_DECK).flatMap(([id, n]) => Array(n).fill(id))) };
   s.deckRarities = s.deck.map(rollRarity);
+  s.bot.gold = START_GOLD;
+  s.bot.resources = { ...START_RESOURCES };
+  s.bot.deck = [...s.deck];
+  s.bot.deckRarities = [...s.deckRarities];
   s.shop = { elapsed: 0, round: 0, offers: [] };
   refreshShop(s);
   s.protectedFields = {};
@@ -139,6 +143,18 @@ function addSpecialSlots(s, isNew = () => true) {
 
 export function migrateState(s, now = Date.now()) {
   let changed = false;
+  if (s.bot) {
+    if (s.bot.gold == null) { s.bot.gold = START_GOLD; changed = true; }
+    if (!s.bot.resources) { s.bot.resources = { ...START_RESOURCES }; changed = true; }
+    if (!Array.isArray(s.bot.deck)) {
+      s.bot.deck = Object.entries(START_DECK).flatMap(([id, n]) => Array(n).fill(id));
+      changed = true;
+    }
+    if (!Array.isArray(s.bot.deckRarities) || s.bot.deckRarities.length !== s.bot.deck.length) {
+      s.bot.deckRarities = s.bot.deck.map(baseRarity);
+      changed = true;
+    }
+  }
   if (!s.protectedFields) {
     s.protectedFields = {};
     changed = true;

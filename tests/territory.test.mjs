@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { START_DECK, START_GOLD, START_RESOURCES } from '../src/config.js';
 import { addTile, drawCard, expandWorld, inPlayerTerritory, migrateState, moveOptions, moveTile, newState, placeHand, planBandits, productionRates, useJoker, worldOrigin } from '../src/logic.js';
 
 test('new world has separate 8×8 territories on a 64×64 map', () => {
@@ -16,6 +17,39 @@ test('new world has separate 8×8 territories on a 64×64 map', () => {
   assert.equal(inPlayerTerritory(s, s.bot.x, s.bot.y), false);
   assert.equal(productionRates(s).gold, 1);
   assert.equal(productionRates(s).werkzeug, 1);
+});
+
+test('bot starts with independent resources and the same cards and rarities as the player', () => {
+  const s = newState();
+  assert.equal(s.bot.gold, START_GOLD);
+  assert.deepEqual(s.bot.resources, START_RESOURCES);
+  assert.deepEqual(s.bot.deck, s.deck);
+  assert.deepEqual(s.bot.deckRarities, s.deckRarities);
+  s.bot.resources.holz--;
+  s.bot.deck.pop();
+  s.bot.deckRarities.pop();
+  assert.equal(s.resources.holz, START_RESOURCES.holz);
+  assert.equal(s.deck.length, 6);
+  assert.equal(s.deckRarities.length, 6);
+});
+
+test('older bot saves receive starter inventory once without changing the player or resetting bot progress', () => {
+  const s = newState();
+  s.bot = { x: s.bot.x, y: s.bot.y, size: s.bot.size };
+  const player = { gold: s.gold, resources: structuredClone(s.resources), deck: [...s.deck], tiles: structuredClone(s.tiles) };
+  assert.equal(migrateState(s), true);
+  assert.equal(s.bot.gold, START_GOLD);
+  assert.deepEqual(s.bot.resources, START_RESOURCES);
+  assert.deepEqual(s.bot.deck, Object.entries(START_DECK).flatMap(([id, n]) => Array(n).fill(id)));
+  assert.deepEqual(s.bot.deckRarities, Array(6).fill('common'));
+  assert.deepEqual({ gold: s.gold, resources: s.resources, deck: s.deck, tiles: s.tiles }, player);
+  s.bot.gold = 12;
+  s.bot.resources.holz = 3;
+  s.bot.deck.pop();
+  s.bot.deckRarities.pop();
+  const loaded = JSON.parse(JSON.stringify(s));
+  assert.equal(migrateState(loaded), false);
+  assert.deepEqual(loaded.bot, s.bot);
 });
 
 test('expansion grows from the corner and preserves the original territory', () => {
