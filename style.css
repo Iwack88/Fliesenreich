@@ -132,6 +132,9 @@ button:disabled { background: #555; color: #999; }
 .card-rarity { margin-top: auto; padding-top: 5px; color: #5b5147; font-size: 10px; }
 .card-effect { margin-top: 3px; font-size: 10px; font-weight: 700; }
 .deck-capacity { width: 100%; }
+.deck-card-select, .deck-card-select:disabled { display: flex; flex: 1; flex-direction: column; align-items: center; width: 100%; margin: 0; padding: 0; background: transparent; color: inherit; font: inherit; }
+.deck-card-select:not(:disabled) { cursor: pointer; }
+.deck-card-select:focus-visible { outline: 2px solid #286ca1; outline-offset: 3px; }
 .deck-card-action { width: 100%; min-height: 36px; margin: 5px 0 0; padding: 5px 3px; font-size: 11px; }
 .deck-card-delete { background: #803c3c; }
 .catalog-card { width: 172px; }

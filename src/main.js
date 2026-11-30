@@ -1139,7 +1139,7 @@ function showDeck() {
   body.innerHTML = '';
   const hint = document.createElement('div');
   hint.className = 'pack-chances deck-capacity';
-  hint.textContent = 'Wähle eine Karte. Eine ausgewählte Karte zählt zum Decklimit und kann zurückgelegt werden.';
+  hint.textContent = 'Tippe auf eine Karte, um sie auszuwählen. Eine ausgewählte Karte zählt zum Decklimit und kann zurückgelegt werden.';
   body.appendChild(hint);
   if (state.hand) {
     const held = document.createElement('div');
@@ -1165,14 +1165,14 @@ function showDeck() {
     const rarity = state.deckRarities[i];
     const el = document.createElement('div');
     el.className = `card ${rarity}`;
-    el.innerHTML = `${cardArt(id)}<b class="card-name">${CARDS[id].name}</b><span class="card-rarity">${RARITY[rarity].name}</span>${INSTANT_JOKERS.includes(id) || HAZARDS[id] ? '<span class="card-effect">Wirkt bei Auswahl sofort</span>' : ''}`;
     const play = document.createElement('button');
-    play.className = 'deck-card-action';
-    play.textContent = 'Wählen';
+    play.className = 'deck-card-select';
+    play.innerHTML = `${cardArt(id)}<b class="card-name">${CARDS[id].name}</b><span class="card-rarity">${RARITY[rarity].name}</span>${INSTANT_JOKERS.includes(id) || HAZARDS[id] ? '<span class="card-effect">Wirkt bei Auswahl sofort</span>' : ''}`;
     play.disabled = !!state.hand;
-    play.setAttribute('aria-label', `${CARDS[id].name} auswählen`);
+    play.setAttribute('aria-label', `${CARDS[id].name}, ${RARITY[rarity].name}, auswählen`);
     play.onclick = () => { closeOverlay(); drawNextCard(i); };
     el.appendChild(play);
+    el.onclick = e => { if (e.target === el && !play.disabled) play.click(); };
     if (canDeleteCard(state, i)) {
       const remove = document.createElement('button');
       remove.className = 'deck-card-action deck-card-delete';
