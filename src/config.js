@@ -27,6 +27,7 @@ export const MOVE_STEP_COST = { common: 10, uncommon: 15, rare: 20, epic: 30 };
 export const SWAP_COST = 50;
 export const FREE_MOVE_JOKER = 5;
 export const DECK_CAPACITY = 6;
+export const BOT_TURN_INTERVAL = 30 * 60 * 1000;
 export const INSTANT_JOKERS = ['joker_banditenzeit', 'joker_banditenschwaeche', 'joker_shop', 'joker_freizug', 'joker_quest'];
 export const LAND_TYPES = ['gras', 'erde', 'wasser', 'berge'];
 

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DECK_CAPACITY } from '../src/config.js';
-import { addTile, buyShopCard, cardCount, canDeleteCard, deleteNextCard, drawCard, migrateState, newState, openPack, placeInitialBotCards, returnHand } from '../src/logic.js';
+import { BOT_TURN_INTERVAL, DECK_CAPACITY } from '../src/config.js';
+import { addTile, advanceBotTurn, buyShopCard, cardCount, canDeleteCard, deleteNextCard, drawCard, migrateState, newState, openPack, placeInitialBotCards, returnHand, runBotTurn } from '../src/logic.js';
 
 test('any chosen card can be played or returned without losing its rarity', () => {
   const s = newState();
@@ -39,14 +39,15 @@ test('successful pack opening gives the bot the same value cards and rarity roll
   s.deck = [];
   s.packs.natur = 1;
   s.pendingPacks = { natur: ['wald', 'feld', 'banditen_niete'] };
-  const botTileIds = new Set(Object.values(s.tiles).filter(tile => tile.owner === 'bot').map(tile => tile.id));
   const result = openPack(s, 'natur');
   assert.equal(result.status, 'opened');
-  const botTiles = Object.values(s.tiles).filter(tile => tile.owner === 'bot' && !botTileIds.has(tile.id));
-  assert.equal(botTiles.length, 2);
-  assert.deepEqual(botTiles.map(tile => tile.type).sort(), result.cards.filter(card => card !== 'banditen_niete').sort());
-  assert.deepEqual(botTiles.map(tile => tile.rarity).sort(), s.deckRarities.slice(-2).sort());
+  const cards = result.cards.filter(card => card !== 'banditen_niete');
+  assert.deepEqual(s.bot.deck, cards);
+  assert.deepEqual(s.bot.deckRarities, s.deckRarities.slice(-cards.length));
+  assert.equal(s.bot.roundPending, true);
+  assert.equal(runBotTurn(s), true);
   assert.equal(s.bot.deck.length, 0);
+  assert.equal(s.bot.roundPending, false);
 });
 
 test('failed pack opening does not add cards to the bot deck', () => {
@@ -60,6 +61,7 @@ test('failed pack opening does not add cards to the bot deck', () => {
   assert.equal(openPack(s, 'natur').status, 'full');
   assert.deepEqual(s.bot.deck, []);
   assert.deepEqual(s.bot.deckRarities, []);
+  assert.equal(s.bot.roundPending, false);
 });
 
 test('shop purchases mirror card type and rarity but instant hazards are not cards', () => {
@@ -70,6 +72,10 @@ test('shop purchases mirror card type and rarity but instant hazards are not car
   s.gold = 1000;
   s.shop.offers = [{ card: 'haus', price: 60, bought: false }];
   assert.equal(buyShopCard(s, 'haus', s.shop.round), true);
+  assert.deepEqual(s.bot.deck, ['haus']);
+  assert.deepEqual(s.bot.deckRarities, s.deckRarities);
+  assert.equal(s.bot.roundPending, true);
+  assert.equal(runBotTurn(s), true);
   const house = Object.values(s.tiles).find(tile => tile.owner === 'bot' && tile.type === 'haus');
   assert.ok(house);
   assert.equal(house.rarity, s.deckRarities.at(-1));
@@ -80,6 +86,39 @@ test('shop purchases mirror card type and rarity but instant hazards are not car
   assert.equal(buyShopCard(s, 'banditen_niete', s.shop.round), true);
   assert.deepEqual(s.bot.deck, []);
   assert.deepEqual(s.bot.deckRarities, []);
+});
+
+test('bot executes a pending turn once on load and reload cannot repeat it', () => {
+  const s = newState();
+  placeInitialBotCards(s);
+  s.bot.deck = ['haus'];
+  s.bot.deckRarities = ['rare'];
+  s.bot.roundPending = true;
+  assert.equal(runBotTurn(s), true);
+  const house = Object.values(s.tiles).find(tile => tile.owner === 'bot' && tile.type === 'haus');
+  assert.equal(house.rarity, 'rare');
+  const loaded = JSON.parse(JSON.stringify(s));
+  migrateState(loaded);
+  assert.equal(runBotTurn(loaded), false);
+  assert.equal(Object.values(loaded.tiles).filter(tile => tile.owner === 'bot' && tile.type === 'haus').length, 1);
+});
+
+test('bot turn timer advances only when active time is supplied and runs once per interval', () => {
+  const s = newState();
+  placeInitialBotCards(s);
+  s.bot.deck = ['haus'];
+  s.bot.deckRarities = ['common'];
+  s.bot.roundPending = true;
+  assert.equal(advanceBotTurn(s, BOT_TURN_INTERVAL - 1), false);
+  assert.equal(s.bot.roundElapsed, BOT_TURN_INTERVAL - 1);
+  assert.equal(Object.values(s.tiles).filter(tile => tile.owner === 'bot' && tile.type === 'haus').length, 0);
+  const loaded = JSON.parse(JSON.stringify(s));
+  assert.equal(advanceBotTurn(loaded, 1), true);
+  assert.equal(loaded.bot.roundElapsed, 0);
+  assert.equal(loaded.bot.roundPending, false);
+  assert.equal(Object.values(loaded.tiles).filter(tile => tile.owner === 'bot' && tile.type === 'haus').length, 1);
+  assert.equal(advanceBotTurn(loaded, BOT_TURN_INTERVAL * 3), true);
+  assert.equal(Object.values(loaded.tiles).filter(tile => tile.owner === 'bot' && tile.type === 'haus').length, 1);
 });
 
 test('packs roll only once when blocked and count the selected card towards the limit', t => {

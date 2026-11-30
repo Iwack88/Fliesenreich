@@ -1,5 +1,5 @@
 import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, DELETE_CARD_REWARD, FORTIFY_COST, FERTILE_BONUS, START_SIZE, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=44';
-import { newState, migrateState, placeInitialBotCards, playBotCards, tileAt, worldOrigin, inPlayerTerritory, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, expandWorld, startResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=58';
+import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, tileAt, worldOrigin, inPlayerTerritory, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, expandWorld, startResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=59';
 
 const SAVE_KEY = 'fliesenreich-save-v9';
 const TILE = 96;
@@ -16,7 +16,7 @@ let state = loadedState || newState();
 if (loadedState && migrateState(state)) save();
 if (updateAllProduction(state)) save();
 if (placeInitialBotCards(state)) save();
-if (playBotCards(state)) save();
+if (runBotTurn(state)) save();
 
 function updateAllProduction(s) {
   const playerChanged = updateProduction(s);
@@ -1581,6 +1581,7 @@ function syncBandits() {
   const elapsed = Math.max(0, now - activeSince);
   activeSince = now;
   if (!elapsed) return;
+  advanceBotTurn(state, elapsed);
   if (state.banditElapsed + elapsed >= BANDIT_INTERVAL) syncProduction();
   const { captured, expired, ticks } = advanceBandits(state, elapsed);
   advanceShop(state, elapsed);

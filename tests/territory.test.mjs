@@ -42,6 +42,8 @@ test('older bot saves receive starter inventory once without changing the player
   assert.deepEqual(s.bot.resources, START_RESOURCES);
   assert.deepEqual(s.bot.deck, Object.entries(START_DECK).flatMap(([id, n]) => Array(n).fill(id)));
   assert.deepEqual(s.bot.deckRarities, Array(6).fill('common'));
+  assert.equal(s.bot.roundElapsed, 0);
+  assert.equal(s.bot.roundPending, true);
   assert.deepEqual({ gold: s.gold, resources: s.resources, deck: s.deck, tiles: s.tiles }, player);
   s.bot.gold = 12;
   s.bot.resources.holz = 3;
