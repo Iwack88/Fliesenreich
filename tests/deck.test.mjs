@@ -147,21 +147,26 @@ test('drawing and returning cards does not replenish the bot deck', () => {
   assert.deepEqual(s.bot.deckRarities, []);
 });
 
-test('successful pack opening gives the bot the same value cards and rarity rolls', () => {
+test('opening a player pack leaves existing bot cards and pending work unchanged', () => {
   const s = newState();
   placeInitialBotCards(s);
+  s.bot.deck = ['haus', 'joker_schutz'];
+  s.bot.deckRarities = ['epic', 'rare'];
+  s.bot.roundPending = true;
+  s.bot.crafting = [{ pack: 'basis', duration: PACKS.basis.duration, endsAt: Date.now() + PACKS.basis.duration }];
+  const bot = structuredClone(s.bot);
   s.deck = [];
+  s.deckRarities = [];
   s.packs.natur = 1;
   s.pendingPacks = { natur: ['wald', 'feld', 'banditen_niete'] };
   const result = openPack(s, 'natur');
   assert.equal(result.status, 'opened');
-  const cards = result.cards.filter(card => card !== 'banditen_niete');
-  assert.deepEqual(s.bot.deck, cards);
-  assert.deepEqual(s.bot.deckRarities, s.deckRarities.slice(-cards.length));
-  assert.equal(s.bot.roundPending, true);
-  assert.equal(runBotTurn(s), true);
-  assert.equal(s.bot.deck.length, 0);
-  assert.equal(s.bot.roundPending, false);
+  assert.deepEqual(s.deck, ['wald', 'feld']);
+  assert.equal(s.deckRarities.length, 2);
+  assert.deepEqual(s.bot, bot);
+  const loaded = JSON.parse(JSON.stringify(s));
+  migrateState(loaded);
+  assert.deepEqual(loaded.bot, bot);
 });
 
 test('failed pack opening does not add cards to the bot deck', () => {
@@ -178,7 +183,33 @@ test('failed pack opening does not add cards to the bot deck', () => {
   assert.equal(s.bot.roundPending, false);
 });
 
-test('shop purchases mirror card type and rarity but instant hazards are not cards', () => {
+test('bot supplies and plays its own cards independently of player pack openings', t => {
+  const s = newState();
+  placeInitialBotCards(s);
+  s.deck = [];
+  s.deckRarities = [];
+  s.packs.natur = 1;
+  s.pendingPacks = { natur: ['feld', 'haus'] };
+  assert.equal(openPack(s, 'natur').status, 'opened');
+  assert.deepEqual(s.bot.deck, []);
+  assert.equal(s.bot.roundPending, false);
+  const playerDeck = [...s.deck];
+  const playerRarities = [...s.deckRarities];
+  Object.assign(s.bot.resources, { holz: 30, korn: 25, werkzeug: 30 });
+  s.bot.productionAt = 1000;
+  assert.equal(runBotTurn(s, 1000), true);
+  t.mock.method(Math, 'random', () => 0);
+  updateBotProduction(s, 1000 + PACKS.natur.duration);
+  assert.deepEqual(s.bot.deck, ['wald', 'wald']);
+  assert.equal(s.bot.roundPending, true);
+  runBotTurn(s, 1000 + PACKS.natur.duration, { manageEconomy: false });
+  assert.equal(s.bot.lastTurnPlaced, 2);
+  assert.deepEqual(s.bot.deck, []);
+  assert.deepEqual(s.deck, playerDeck);
+  assert.deepEqual(s.deckRarities, playerRarities);
+});
+
+test('player shop purchases and hazards do not change the bot inventory', () => {
   const s = newState();
   placeInitialBotCards(s);
   s.deck = [];
@@ -186,14 +217,10 @@ test('shop purchases mirror card type and rarity but instant hazards are not car
   s.gold = 1000;
   s.shop.offers = [{ card: 'haus', price: 60, bought: false }];
   assert.equal(buyShopCard(s, 'haus', s.shop.round), true);
-  assert.deepEqual(s.bot.deck, ['haus']);
-  assert.deepEqual(s.bot.deckRarities, s.deckRarities);
-  assert.equal(s.bot.roundPending, true);
-  assert.equal(runBotTurn(s), true);
-  const house = Object.values(s.tiles).find(tile => tile.owner === 'bot' && tile.type === 'haus');
-  assert.ok(house);
-  assert.equal(house.rarity, s.deckRarities.at(-1));
-  assert.equal(s.bot.deck.length, 0);
+  assert.deepEqual(s.deck, ['haus']);
+  assert.deepEqual(s.bot.deck, []);
+  assert.deepEqual(s.bot.deckRarities, []);
+  assert.equal(s.bot.roundPending, false);
   s.deck = [];
   s.deckRarities = [];
   s.shop.offers = [{ card: 'banditen_niete', price: 60, bought: false }];

@@ -31,15 +31,6 @@ function addCards(s, cards) {
   const rarities = cards.map(rollRarity);
   s.deck.push(...cards);
   s.deckRarities.push(...rarities);
-  if (s.bot) {
-    s.bot.deck ||= [];
-    if (!Array.isArray(s.bot.deckRarities) || s.bot.deckRarities.length !== s.bot.deck.length) {
-      s.bot.deckRarities = s.bot.deck.map(baseRarity);
-    }
-    s.bot.deck.push(...cards);
-    s.bot.deckRarities.push(...rarities);
-    if (cards.some(card => TILES[card] && card !== 'banditen' && card !== 'rathaus')) s.bot.roundPending = true;
-  }
 }
 
 function shuffled(arr) {
