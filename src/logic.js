@@ -38,6 +38,7 @@ function addCards(s, cards) {
     }
     s.bot.deck.push(...cards);
     s.bot.deckRarities.push(...rarities);
+    playBotCards(s);
   }
 }
 
@@ -524,6 +525,39 @@ export function placeInitialBotCards(s) {
   bot.initialPlacementDone = true;
   planBandits(s);
   return true;
+}
+
+export function playBotCards(s) {
+  const bot = s.bot;
+  if (!bot || !Array.isArray(bot.deck) || !Array.isArray(bot.deckRarities)) return 0;
+  let placed = 0;
+  const half = bot.size / 2;
+  while (true) {
+    let best = null;
+    for (let i = 0; i < bot.deck.length; i++) {
+      const type = bot.deck[i];
+      if (!TILES[type] || type === 'banditen' || type === 'rathaus') continue;
+      const chain = SUPPLY_CHAINS[type];
+      for (let x = bot.x - half; x < bot.x + half; x++) for (let y = bot.y - half; y < bot.y + half; y++) {
+        if (!inWorld(s, x, y) || tileAt(s, x, y)) continue;
+        const candidate = { type, x, y, rarity: bot.deckRarities[i], owner: 'bot' };
+        let score = partnersOf(s, candidate).reduce((sum, tile) => sum + pairValue(candidate, tile), 0);
+        for (const neighbor of NEIGHBORS.map(([dx, dy]) => tileAt(s, x + dx, y + dy)).filter(Boolean)) {
+          if (chain?.supplier === neighbor.type || SUPPLY_CHAINS[neighbor.type]?.supplier === type) score += 4;
+        }
+        const distance = Math.abs(x - bot.x) + Math.abs(y - bot.y);
+        if (!best || score > best.score || (score === best.score && distance < best.distance)) {
+          best = { index: i, type, x, y, rarity: bot.deckRarities[i], score, distance };
+        }
+      }
+    }
+    if (!best) break;
+    addTile(s, best.type, best.x, best.y, best.rarity || baseRarity(best.type), 'bot');
+    bot.deck.splice(best.index, 1);
+    bot.deckRarities.splice(best.index, 1);
+    placed++;
+  }
+  return placed;
 }
 
 export const isBanditAdjacent = (s, tile) => !!tile && NEIGHBORS.some(([dx, dy]) => tileAt(s, tile.x + dx, tile.y + dy)?.type === 'banditen');

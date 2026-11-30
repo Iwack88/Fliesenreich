@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DECK_CAPACITY } from '../src/config.js';
-import { addTile, buyShopCard, cardCount, canDeleteCard, deleteNextCard, drawCard, migrateState, newState, openPack, returnHand } from '../src/logic.js';
+import { addTile, buyShopCard, cardCount, canDeleteCard, deleteNextCard, drawCard, migrateState, newState, openPack, placeInitialBotCards, returnHand } from '../src/logic.js';
 
 test('any chosen card can be played or returned without losing its rarity', () => {
   const s = newState();
@@ -35,17 +35,18 @@ test('drawing and returning cards does not replenish the bot deck', () => {
 
 test('successful pack opening gives the bot the same value cards and rarity rolls', () => {
   const s = newState();
+  placeInitialBotCards(s);
   s.deck = [];
-  s.deckRarities = [];
-  s.bot.deck = [];
-  s.bot.deckRarities = [];
   s.packs.natur = 1;
   s.pendingPacks = { natur: ['wald', 'feld', 'banditen_niete'] };
+  const botTileIds = new Set(Object.values(s.tiles).filter(tile => tile.owner === 'bot').map(tile => tile.id));
   const result = openPack(s, 'natur');
   assert.equal(result.status, 'opened');
-  assert.deepEqual(s.bot.deck, result.cards.filter(card => card !== 'banditen_niete'));
-  assert.deepEqual(s.bot.deckRarities, s.deckRarities.slice(-2));
-  assert.equal(s.bot.deck.length, 2);
+  const botTiles = Object.values(s.tiles).filter(tile => tile.owner === 'bot' && !botTileIds.has(tile.id));
+  assert.equal(botTiles.length, 2);
+  assert.deepEqual(botTiles.map(tile => tile.type).sort(), result.cards.filter(card => card !== 'banditen_niete').sort());
+  assert.deepEqual(botTiles.map(tile => tile.rarity).sort(), s.deckRarities.slice(-2).sort());
+  assert.equal(s.bot.deck.length, 0);
 });
 
 test('failed pack opening does not add cards to the bot deck', () => {
@@ -63,19 +64,18 @@ test('failed pack opening does not add cards to the bot deck', () => {
 
 test('shop purchases mirror card type and rarity but instant hazards are not cards', () => {
   const s = newState();
+  placeInitialBotCards(s);
   s.deck = [];
   s.deckRarities = [];
-  s.bot.deck = [];
-  s.bot.deckRarities = [];
   s.gold = 1000;
   s.shop.offers = [{ card: 'haus', price: 60, bought: false }];
   assert.equal(buyShopCard(s, 'haus', s.shop.round), true);
-  assert.deepEqual(s.bot.deck, ['haus']);
-  assert.deepEqual(s.bot.deckRarities, s.deckRarities);
+  const house = Object.values(s.tiles).find(tile => tile.owner === 'bot' && tile.type === 'haus');
+  assert.ok(house);
+  assert.equal(house.rarity, s.deckRarities.at(-1));
+  assert.equal(s.bot.deck.length, 0);
   s.deck = [];
   s.deckRarities = [];
-  s.bot.deck = [];
-  s.bot.deckRarities = [];
   s.shop.offers = [{ card: 'banditen_niete', price: 60, bought: false }];
   assert.equal(buyShopCard(s, 'banditen_niete', s.shop.round), true);
   assert.deepEqual(s.bot.deck, []);

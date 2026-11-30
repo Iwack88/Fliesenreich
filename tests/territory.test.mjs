@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PRODUCTION_INTERVAL, START_DECK, START_GOLD, START_RESOURCES } from '../src/config.js';
-import { activateGuard, addTile, botProductionRates, botStorageCapacity, drawCard, expandWorld, inPlayerTerritory, migrateState, moveOptions, moveTile, newState, partnersOf, placeHand, placeInitialBotCards, planBandits, productionRates, storageCapacity, tileProduction, updateBotProduction, useJoker, worldOrigin } from '../src/logic.js';
+import { activateGuard, addTile, botProductionRates, botStorageCapacity, drawCard, expandWorld, inPlayerTerritory, migrateState, moveOptions, moveTile, newState, partnersOf, placeHand, placeInitialBotCards, playBotCards, planBandits, productionRates, storageCapacity, tileProduction, updateBotProduction, useJoker, worldOrigin } from '../src/logic.js';
 
 test('new world has separate 8×8 territories on a 64×64 map', () => {
   const s = newState();
@@ -158,6 +158,39 @@ test('bot storage limits apply only to bot holdings', () => {
   assert.equal(s.bot.resources.holz, 100);
   assert.equal(s.gold, 300);
   assert.equal(storageCapacity(s).gold, 300);
+});
+
+test('bot spends playable acquired cards on well-matched tiles and keeps unsupported cards', () => {
+  const s = newState();
+  s.bot.deck = ['wald', 'feld', 'holzfaeller', 'windmuehle', 'joker_schutz'];
+  s.bot.deckRarities = ['common', 'rare', 'uncommon', 'epic', 'rare'];
+  assert.equal(playBotCards(s), 4);
+  assert.deepEqual(s.bot.deck, ['joker_schutz']);
+  assert.deepEqual(s.bot.deckRarities, ['rare']);
+  const tiles = Object.values(s.tiles).filter(tile => tile.owner === 'bot');
+  assert.equal(tiles.filter(tile => tile.type === 'wald').length, 1);
+  assert.equal(tiles.filter(tile => tile.type === 'feld').length, 1);
+  assert.equal(tiles.filter(tile => tile.type === 'holzfaeller').length, 1);
+  assert.equal(tiles.filter(tile => tile.type === 'windmuehle').length, 1);
+  for (const [type, rarity] of [['wald', 'common'], ['feld', 'rare'], ['holzfaeller', 'uncommon'], ['windmuehle', 'epic']]) {
+    assert.equal(tiles.find(tile => tile.type === type).rarity, rarity);
+  }
+  assert.equal(playBotCards(s), 0);
+});
+
+test('bot keeps playable cards when its territory has no open field', () => {
+  const s = newState();
+  const half = s.bot.size / 2;
+  for (let x = s.bot.x - half; x < s.bot.x + half; x++) {
+    for (let y = s.bot.y - half; y < s.bot.y + half; y++) {
+      if (!s.tiles[`${x},${y}`]) addTile(s, 'gras', x, y, 'common', 'bot');
+    }
+  }
+  s.bot.deck = ['feld'];
+  s.bot.deckRarities = ['rare'];
+  assert.equal(playBotCards(s), 0);
+  assert.deepEqual(s.bot.deck, ['feld']);
+  assert.deepEqual(s.bot.deckRarities, ['rare']);
 });
 
 test('expansion grows from the corner and preserves the original territory', () => {
