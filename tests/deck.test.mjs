@@ -22,6 +22,66 @@ test('any chosen card can be played or returned without losing its rarity', () =
   assert.deepEqual(s.deckRarities, ['common', 'epic']);
 });
 
+test('drawing and returning cards does not replenish the bot deck', () => {
+  const s = newState();
+  s.bot.deck = [];
+  s.bot.deckRarities = [];
+  const firstCard = s.deck[0];
+  assert.equal(drawCard(s), firstCard);
+  assert.equal(returnHand(s), true);
+  assert.deepEqual(s.bot.deck, []);
+  assert.deepEqual(s.bot.deckRarities, []);
+});
+
+test('successful pack opening gives the bot the same value cards and rarity rolls', () => {
+  const s = newState();
+  s.deck = [];
+  s.deckRarities = [];
+  s.bot.deck = [];
+  s.bot.deckRarities = [];
+  s.packs.natur = 1;
+  s.pendingPacks = { natur: ['wald', 'feld', 'banditen_niete'] };
+  const result = openPack(s, 'natur');
+  assert.equal(result.status, 'opened');
+  assert.deepEqual(s.bot.deck, result.cards.filter(card => card !== 'banditen_niete'));
+  assert.deepEqual(s.bot.deckRarities, s.deckRarities.slice(-2));
+  assert.equal(s.bot.deck.length, 2);
+});
+
+test('failed pack opening does not add cards to the bot deck', () => {
+  const s = newState();
+  s.bot.deck = [];
+  s.bot.deckRarities = [];
+  s.deck = Array(5).fill('wald');
+  s.deckRarities = Array(5).fill('common');
+  s.packs.natur = 1;
+  s.pendingPacks = { natur: ['wald', 'feld'] };
+  assert.equal(openPack(s, 'natur').status, 'full');
+  assert.deepEqual(s.bot.deck, []);
+  assert.deepEqual(s.bot.deckRarities, []);
+});
+
+test('shop purchases mirror card type and rarity but instant hazards are not cards', () => {
+  const s = newState();
+  s.deck = [];
+  s.deckRarities = [];
+  s.bot.deck = [];
+  s.bot.deckRarities = [];
+  s.gold = 1000;
+  s.shop.offers = [{ card: 'haus', price: 60, bought: false }];
+  assert.equal(buyShopCard(s, 'haus', s.shop.round), true);
+  assert.deepEqual(s.bot.deck, ['haus']);
+  assert.deepEqual(s.bot.deckRarities, s.deckRarities);
+  s.deck = [];
+  s.deckRarities = [];
+  s.bot.deck = [];
+  s.bot.deckRarities = [];
+  s.shop.offers = [{ card: 'banditen_niete', price: 60, bought: false }];
+  assert.equal(buyShopCard(s, 'banditen_niete', s.shop.round), true);
+  assert.deepEqual(s.bot.deck, []);
+  assert.deepEqual(s.bot.deckRarities, []);
+});
+
 test('packs roll only once when blocked and count the selected card towards the limit', t => {
   const s = newState();
   s.deck = ['wald', 'wald', 'feld', 'feld', 'holzfaeller'];

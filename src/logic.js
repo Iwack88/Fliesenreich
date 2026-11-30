@@ -28,8 +28,17 @@ function ensureDeckRarities(s) {
 
 function addCards(s, cards) {
   ensureDeckRarities(s);
+  const rarities = cards.map(rollRarity);
   s.deck.push(...cards);
-  s.deckRarities.push(...cards.map(rollRarity));
+  s.deckRarities.push(...rarities);
+  if (s.bot) {
+    s.bot.deck ||= [];
+    if (!Array.isArray(s.bot.deckRarities) || s.bot.deckRarities.length !== s.bot.deck.length) {
+      s.bot.deckRarities = s.bot.deck.map(baseRarity);
+    }
+    s.bot.deck.push(...cards);
+    s.bot.deckRarities.push(...rarities);
+  }
 }
 
 function shuffled(arr) {
