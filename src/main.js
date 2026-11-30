@@ -991,6 +991,20 @@ function showDevMenu() {
   status.className = 'workshop dev-bot-status';
   body.appendChild(status);
   updateDevStatus();
+  const nextTurn = document.createElement('button');
+  nextTurn.id = 'dev-bot-next-turn';
+  nextTurn.textContent = '🤖 Bot-Runde jetzt ausführen';
+  nextTurn.onclick = () => {
+    syncBandits();
+    syncProduction();
+    if (!advanceBotTurn(state, BOT_TURN_INTERVAL - (state.bot.roundElapsed || 0))) return;
+    save();
+    if (selected && tileAt(state, selected.x, selected.y) !== selected) selected = null;
+    refreshTargets();
+    updateDevStatus();
+    toast('🤖 Bot-Runde ausgeführt');
+  };
+  body.appendChild(nextTurn);
   const note = document.createElement('p');
   note.className = 'pack-chances';
   note.textContent = 'Easy plant nicht voraus und erhält keinen Bonus. Medium erhält +500 pro Rohstoff und plant einen Zug voraus. Hard erhält +1000 pro Rohstoff und plant zwei Schritte voraus.';
@@ -1021,7 +1035,7 @@ function updateDevStatus() {
     ? `läuft · ${formatTime(bot.research.endsAt - Date.now())}` : 'noch nicht begonnen';
   const lastTurn = bot.turnCount
     ? `${bot.lastTurnPlaced || 0} ${bot.lastTurnPlaced === 1 ? 'Tile' : 'Tiles'} gesetzt`
-    : 'Noch keine Bot-Runde';
+    : 'Noch keine Kartenplatzierung';
   status.textContent = [
     '🤖 Bot-Status',
     `Karten auf Vorrat: ${bot.deck.length} (${playableCards} platzierbar)`,
@@ -1034,7 +1048,7 @@ function updateDevStatus() {
       : 'kein Auftrag'}`,
     `Pack-Priorität: ${PACKS[packPriority.pack].name} · ${packPriority.reason}`,
     `Nächste Runde: ${formatTime(BOT_TURN_INTERVAL - (bot.roundElapsed || 0))} · ${bot.roundPending ? 'Karten warten auf Platzierung' : 'keine Karten ausstehend'}`,
-    `Letzte Runde (${bot.turnCount || 0}): ${lastTurn}`,
+    `Letzte Kartenplatzierung (${bot.turnCount || 0}): ${lastTurn}`,
     ...resources.map(([name, amount]) => `${name}: ${fmt(amount)}`),
   ].join('\n');
 }
