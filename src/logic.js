@@ -59,6 +59,8 @@ export function newState(worldSize = WORLD_SIZE) {
   s.bot.productionAt = s.productionAt;
   s.shop = { elapsed: 0, round: 0, offers: [] };
   refreshShop(s);
+  s.bot.shop = { elapsed: 0, round: 0, offers: [] };
+  refreshShop(s.bot);
   s.protectedFields = {};
   s.fertileFields = {};
   const startX = s.playerOrigin.x + START_SIZE / 2;
@@ -156,6 +158,11 @@ export function migrateState(s, now = Date.now()) {
     if (!s.bot.resources) { s.bot.resources = { ...START_RESOURCES }; changed = true; }
     if (!s.bot.research) { s.bot.research = { completed: false, endsAt: null }; changed = true; }
     if (!Array.isArray(s.bot.crafting)) { s.bot.crafting = []; changed = true; }
+    if (!s.bot.shop) {
+      s.bot.shop = { elapsed: 0, round: 0, offers: [] };
+      refreshShop(s.bot);
+      changed = true;
+    }
     if (!BOT_PACKS.includes(s.bot.nextPack)) { s.bot.nextPack = 'natur'; changed = true; }
     for (const [id, amount] of Object.entries(START_RESOURCES)) {
       if (s.bot.resources[id] == null) { s.bot.resources[id] = amount; changed = true; }
@@ -893,6 +900,22 @@ function startBotPack(s, now) {
   return false;
 }
 
+function buyBotGoalCard(s) {
+  const bot = s.bot;
+  const goal = botGoal(s);
+  if (!goal || !botTerritoryStatus(s).free || goal.needed.some(type => bot.deck.includes(type))) return false;
+  const wanted = [...goal.needed, ...goal.support].filter(type => !bot.deck.includes(type));
+  const offer = wanted.map(type => bot.shop.offers.find(item =>
+    item.card === type && !item.bought && bot.gold >= item.price)).find(Boolean);
+  if (!offer) return false;
+  bot.gold -= offer.price;
+  addCards(bot, [offer.card]);
+  offer.bought = true;
+  bot.lastShopPurchase = { card: offer.card, price: offer.price };
+  bot.roundPending = true;
+  return true;
+}
+
 export function runBotTurn(s, now = Date.now(), { manageEconomy = true } = {}) {
   const bot = s.bot;
   if (!bot) return false;
@@ -910,6 +933,7 @@ export function runBotTurn(s, now = Date.now(), { manageEconomy = true } = {}) {
   if (manageEconomy || bot.roundPending) {
     if (playBotJokers(s)) changed = true;
   }
+  if (manageEconomy && buyBotGoalCard(s)) changed = true;
   if (bot.roundPending) {
     bot.lastTurnPlaced = playBotCards(s);
     bot.turnCount = (bot.turnCount || 0) + 1;

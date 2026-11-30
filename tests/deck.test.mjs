@@ -1,7 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BANDIT_INTERVAL, BOT_GOALS, BOT_PACKS, BOT_TURN_INTERVAL, CARDS, DECK_CAPACITY, PACKS, SUPPLY_CHAINS, TILES } from '../src/config.js?v=52';
-import { addTile, advanceBotTurn, botPackPriority, botProductionRates, buyShopCard, cardCount, canDeleteCard, deleteNextCard, drawCard, migrateState, newState, openPack, placeInitialBotCards, returnHand, runBotTurn, updateBotProduction } from '../src/logic.js';
+import { addTile, advanceBotTurn, botPackPriority, botProductionRates, buyShopCard, cardCount, canDeleteCard, deleteNextCard, drawCard, migrateState, newState as createState, openPack, placeInitialBotCards, returnHand, runBotTurn, updateBotProduction } from '../src/logic.js';
+
+function newState(...args) {
+  const state = createState(...args);
+  state.bot.shop.offers = [{ card: 'joker_shop', price: 300, bought: false }];
+  return state;
+}
 
 function botEconomy(s) {
   s.tiles = {};

@@ -11,13 +11,16 @@ In seiner aktiven Runde kann der Bot selbst ein Pack mit eigenen Ressourcen hers
 **Bot-Reihenfolge:** Eine aktive Bot-Runde durchläuft diese Schritte, soweit ihre Bedingungen erfüllt sind:
 
 1. Gebiet erweitern und gegebenenfalls die Forschung zur zweiten Erweiterung starten.
-2. Nützliche Joker einsetzen und ausstehende Tile-Karten platzieren.
-3. Eigene Wachtürme aktivieren.
-4. Ein neues Pack herstellen, sofern kein Auftrag läuft, keine Tile-Karten ausstehen und Platz vorhanden ist.
+2. Nützliche Joker einsetzen.
+3. Höchstens eine benötigte Karte im eigenen Shop kaufen und ausstehende Tile-Karten platzieren.
+4. Eigene Wachtürme aktivieren.
+5. Ein neues Pack herstellen, sofern kein Auftrag läuft, keine Tile-Karten ausstehen und Platz vorhanden ist.
 
 Für die Packwahl prüft der Bot fehlende oder nicht aktive Ketten in dieser Reihenfolge: **Holz → Korn → Werkzeuge → Gold → Forschung**. Forschung wird nur berücksichtigt, wenn die zweite Erweiterung auf der Karte möglich und die Forschung dafür weder abgeschlossen noch begonnen ist. Er ermittelt aus der Kette den fehlenden Produzenten und seine Zulieferer. Bereits vorhandene Zielkarten werden bevorzugt platziert. Wenn ein bestehender Produzent keinen Platz für genug Zulieferer hat, sucht er einen neuen Produzenten.
 
 Für fehlende Karten vergleicht der Bot die Trefferchancen der zugelassenen Packs und wählt das beste bezahlbare Pack, das eine benötigte Karte enthält. Können nur Zulieferer beschafft werden, während der Produzent fehlt, kann er auch diese zuerst sammeln. Gibt es kein passendes oder bezahlbares Pack, wartet er statt ein unpassendes zu kaufen. Sind alle Ziele erfüllt, wechselt er zwischen den drei Bot-Packs. Die Platzierung bevorzugt passende direkte und diagonale Nachbarn; Medium und Hard berücksichtigen zusätzlich ein beziehungsweise zwei weitere Platzierungen.
+
+Der Bot-Shop hat ein eigenes zufälliges Angebot und erneuert es wie der Spieler-Shop alle fünf Minuten aktiver Spielzeit. Preise, Rabatt und Seltenheitsverteilung entsprechen dem Spieler-Shop; das Gold zahlt der Bot selbst. Pro Runde kauft er höchstens eine für das aktuelle Ziel benötigte Karte, bevorzugt den Produzenten, und platziert sie noch in derselben Runde. Hat er bereits eine benötigte Zielkarte oder keinen freien Platz, kauft er nicht. Spieler-Shop und Bot-Shop beeinflussen sich nicht; ihre Angebote und Kaufzustände bleiben getrennt gespeichert. Im Dev-Menü sind das Bot-Angebot, der Countdown und der letzte Kauf sichtbar.
 
 Die Ziele und ihre Reihenfolge stehen in `BOT_GOALS`, die benötigten Produzenten und Zulieferer in `SUPPLY_CHAINS`, die zugelassenen Packs in `BOT_PACKS` und ihre Kartenchancen in `PACKS` (`src/config.js`). Ketten aus einem Produzenten und einem Zulieferertyp können dort als Bot-Ziele ergänzt werden. Neue Ressourcen benötigen zusätzlich Unterstützung in Produktion, Lager und Anzeige; die Bot-Zielplanung allein fügt diese nicht hinzu.
 

@@ -1,7 +1,138 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CARDS, SHOP_INTERVAL, SHOP_PRICES, SHOP_DISCOUNT } from '../src/config.js';
-import { newState, migrateState, shopStatus, advanceShop, buyShopCard, drawCard } from '../src/logic.js';
+import { BOT_TURN_INTERVAL, CARDS, SHOP_INTERVAL, SHOP_PRICES, SHOP_DISCOUNT } from '../src/config.js';
+import { addTile, newState, migrateState, shopStatus, advanceShop, advanceBotTurn, buyShopCard, drawCard, placeInitialBotCards, runBotTurn } from '../src/logic.js';
+
+function missingBotWoodProducer() {
+  const s = newState();
+  placeInitialBotCards(s);
+  const producer = Object.values(s.tiles).find(tile => tile.owner === 'bot' && tile.type === 'holzfaeller');
+  delete s.tiles[`${producer.x},${producer.y}`];
+  s.bot.gold = 300;
+  s.bot.crafting = [{ pack: 'natur', duration: 240000, endsAt: Date.now() + 240000 }];
+  return s;
+}
+
+test('bot buys and places a goal card once using its own shop and gold', t => {
+  const s = missingBotWoodProducer();
+  const price = Math.round(SHOP_PRICES.uncommon * (1 - SHOP_DISCOUNT));
+  s.bot.shop.offers = [{ card: 'holzfaeller', price, bought: false }];
+  const player = structuredClone({ gold: s.gold, resources: s.resources, shop: s.shop, deck: s.deck, quest: s.quest });
+  const originalCount = Object.values(s.tiles).filter(tile => tile.owner === 'bot' && tile.type === 'holzfaeller').length;
+  t.mock.method(Math, 'random', () => 0.99);
+  assert.equal(runBotTurn(s), true);
+  assert.equal(s.bot.gold, 300 - price);
+  assert.equal(s.bot.shop.offers[0].bought, true);
+  assert.deepEqual(s.bot.lastShopPurchase, { card: 'holzfaeller', price });
+  assert.equal(s.bot.lastTurnPlaced, 1);
+  const producers = Object.values(s.tiles).filter(tile => tile.owner === 'bot' && tile.type === 'holzfaeller');
+  assert.equal(producers.length, originalCount + 1);
+  assert.equal(producers[0].rarity, 'epic');
+  assert.deepEqual({ gold: s.gold, resources: s.resources, shop: s.shop, deck: s.deck, quest: s.quest }, player);
+  const loaded = JSON.parse(JSON.stringify(s));
+  migrateState(loaded);
+  assert.equal(loaded.bot.shop.offers[0].bought, true);
+  assert.equal(runBotTurn(loaded), false);
+  assert.equal(loaded.bot.gold, 300 - price);
+});
+
+test('bot prioritizes its missing producer and buys at most one card per turn', () => {
+  const s = missingBotWoodProducer();
+  for (const [pos, tile] of Object.entries(s.tiles)) {
+    if (tile.owner === 'bot' && tile.type === 'wald') delete s.tiles[pos];
+  }
+  s.bot.shop.offers = [
+    { card: 'wald', price: 60, bought: false },
+    { card: 'holzfaeller', price: 150, bought: false },
+  ];
+  assert.equal(runBotTurn(s), true);
+  assert.equal(s.bot.gold, 150);
+  assert.equal(s.bot.shop.offers[0].bought, false);
+  assert.equal(s.bot.shop.offers[1].bought, true);
+  assert.equal(s.bot.lastShopPurchase.card, 'holzfaeller');
+});
+
+test('bot buys an offered needed supplier and ignores unrelated or sold offers', () => {
+  const s = missingBotWoodProducer();
+  for (const [pos, tile] of Object.entries(s.tiles)) {
+    if (tile.owner === 'bot' && tile.type === 'wald') delete s.tiles[pos];
+  }
+  s.bot.shop.offers = [
+    { card: 'haus', price: 60, bought: false },
+    { card: 'holzfaeller', price: 150, bought: true },
+    { card: 'wald', price: 60, bought: false },
+  ];
+  assert.equal(runBotTurn(s), true);
+  assert.equal(s.bot.gold, 240);
+  assert.equal(s.bot.shop.offers[0].bought, false);
+  assert.equal(s.bot.shop.offers[2].bought, true);
+  assert.equal(s.bot.lastShopPurchase.card, 'wald');
+  assert.equal(s.bot.lastTurnPlaced, 1);
+});
+
+test('bot does not buy with insufficient gold, an owned goal card, or no free territory', () => {
+  const s = missingBotWoodProducer();
+  s.bot.shop.offers = [{ card: 'haus', price: 60, bought: false }];
+  assert.equal(runBotTurn(s), false);
+  assert.equal(s.bot.shop.offers[0].bought, false);
+  s.bot.shop.offers = [{ card: 'holzfaeller', price: 150, bought: false }];
+  s.bot.gold = 149;
+  assert.equal(runBotTurn(s), false);
+  assert.equal(s.bot.shop.offers[0].bought, false);
+  s.bot.gold = 300;
+  s.bot.deck = ['holzfaeller'];
+  s.bot.deckRarities = ['common'];
+  s.bot.roundPending = false;
+  assert.equal(runBotTurn(s), false);
+  assert.equal(s.bot.shop.offers[0].bought, false);
+  assert.equal(s.bot.gold, 300);
+
+  const full = newState(32);
+  full.bot.x = 20;
+  full.bot.y = 20;
+  full.bot.size = 16;
+  full.bot.deck = [];
+  full.bot.deckRarities = [];
+  full.bot.gold = 300;
+  full.bot.shop.offers = [{ card: 'holzfaeller', price: 150, bought: false }];
+  for (let x = 12; x < 28; x++) for (let y = 12; y < 28; y++) {
+    if (!full.tiles[`${x},${y}`]) addTile(full, 'gras', x, y, 'common', 'bot');
+  }
+  assert.equal(runBotTurn(full), false);
+  assert.equal(full.bot.shop.offers[0].bought, false);
+  assert.equal(full.bot.gold, 300);
+});
+
+test('bot shop refreshes independently with active time and survives migration', () => {
+  const s = newState();
+  assert.equal(s.bot.shop.offers.length, 4);
+  const playerShop = structuredClone(s.shop);
+  s.bot.shop.offers[0].bought = true;
+  const round = s.bot.shop.round;
+  advanceShop(s.bot, SHOP_INTERVAL - 1);
+  assert.equal(shopStatus(s.bot).remaining, 1);
+  const loaded = JSON.parse(JSON.stringify(s));
+  migrateState(loaded, Date.now() + 3600000);
+  assert.deepEqual(loaded.bot.shop, s.bot.shop);
+  assert.deepEqual(loaded.shop, playerShop);
+  advanceShop(loaded.bot, 1);
+  assert.equal(loaded.bot.shop.round, round + 1);
+  assert.equal(loaded.bot.shop.elapsed, 0);
+  assert.ok(loaded.bot.shop.offers.every(offer => !offer.bought));
+  loaded.bot.shop.offers = [{ card: 'joker_shop', price: 300, bought: false }];
+  advanceBotTurn(loaded, BOT_TURN_INTERVAL);
+  assert.equal(loaded.bot.shop.elapsed, 0);
+  assert.deepEqual(loaded.shop, playerShop);
+
+  delete loaded.bot.shop;
+  assert.equal(migrateState(loaded), true);
+  assert.equal(loaded.bot.shop.offers.length, 4);
+  assert.equal(loaded.bot.shop.elapsed, 0);
+  assert.deepEqual(loaded.shop, playerShop);
+  const migrated = structuredClone(loaded.bot.shop);
+  migrateState(loaded);
+  assert.deepEqual(loaded.bot.shop, migrated);
+});
 
 test('shop is open immediately and refreshes after five active minutes', () => {
   const s = newState();

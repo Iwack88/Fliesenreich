@@ -1,7 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BOT_TURN_INTERVAL, EXPANSION_COST, PRODUCTION_INTERVAL, RESEARCH_COST, RESEARCH_DURATION, RESEARCHED_EXPANSION_COST, START_DECK, START_GOLD, START_RESOURCES } from '../src/config.js';
-import { activateGuard, addTile, advanceBotTurn, botProductionRates, botStorageCapacity, botTerritoryStatus, drawCard, expandWorld, inPlayerTerritory, migrateState, moveOptions, moveTile, newState, pairValue, partnersOf, placeHand, placeInitialBotCards, playBotCards, planBandits, productionRates, runBotTurn, setBotDifficulty, startResearch, storageCapacity, tileProduction, updateBotProduction, useJoker, worldOrigin } from '../src/logic.js';
+import { activateGuard, addTile, advanceBotTurn, botProductionRates, botStorageCapacity, botTerritoryStatus, drawCard, expandWorld, inPlayerTerritory, migrateState, moveOptions, moveTile, newState as createState, pairValue, partnersOf, placeHand, placeInitialBotCards, playBotCards, planBandits, productionRates, runBotTurn, setBotDifficulty, startResearch, storageCapacity, tileProduction, updateBotProduction, useJoker, worldOrigin } from '../src/logic.js';
+
+function newState(...args) {
+  const state = createState(...args);
+  state.bot.shop.offers = [{ card: 'joker_shop', price: 300, bought: false }];
+  return state;
+}
 
 function fillBotTo(s, count) {
   const half = s.bot.size / 2;
