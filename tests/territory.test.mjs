@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PRODUCTION_INTERVAL, START_DECK, START_GOLD, START_RESOURCES } from '../src/config.js';
-import { activateGuard, addTile, botProductionRates, botStorageCapacity, drawCard, expandWorld, inPlayerTerritory, migrateState, moveOptions, moveTile, newState, partnersOf, placeHand, placeInitialBotCards, playBotCards, planBandits, productionRates, setBotDifficulty, storageCapacity, tileProduction, updateBotProduction, useJoker, worldOrigin } from '../src/logic.js';
+import { activateGuard, addTile, botProductionRates, botStorageCapacity, drawCard, expandWorld, inPlayerTerritory, migrateState, moveOptions, moveTile, newState, pairValue, partnersOf, placeHand, placeInitialBotCards, playBotCards, planBandits, productionRates, setBotDifficulty, storageCapacity, tileProduction, updateBotProduction, useJoker, worldOrigin } from '../src/logic.js';
 
 test('new world has separate 8×8 territories on a 64×64 map', () => {
   const s = newState();
@@ -206,6 +206,28 @@ test('bot spends playable acquired cards on well-matched tiles and keeps unsuppo
     assert.equal(tiles.find(tile => tile.type === type).rarity, rarity);
   }
   assert.equal(playBotCards(s), 0);
+});
+
+test('medium bot plans a placement sequence instead of receiving an artificial score bonus', () => {
+  const easy = newState();
+  easy.tiles = {};
+  addTile(easy, 'rathaus', 56, 56, 'common', 'bot');
+  addTile(easy, 'wald', 58, 56, 'common', 'bot');
+  addTile(easy, 'holzfaeller', 56, 57, 'common', 'bot');
+  easy.bot.deck = ['wald', 'holzfaeller', 'feld'];
+  easy.bot.deckRarities = ['common', 'common', 'common'];
+  const medium = structuredClone(easy);
+  medium.bot.difficulty = 'medium';
+
+  playBotCards(easy);
+  playBotCards(medium);
+  const pairScore = state => Object.values(state.tiles)
+    .filter(tile => tile.owner === 'bot')
+    .reduce((total, tile) => total + partnersOf(state, tile)
+      .filter(partner => tile.id < partner.id)
+      .reduce((sum, partner) => sum + pairValue(tile, partner), 0), 0);
+  assert.equal(pairScore(easy), 2);
+  assert.equal(pairScore(medium), 3);
 });
 
 test('bot keeps playable cards when its territory has no open field', () => {

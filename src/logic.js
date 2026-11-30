@@ -552,33 +552,75 @@ export function placeInitialBotCards(s) {
   return true;
 }
 
+function botPlacementOptions(s, bot, cards, simulated, limit) {
+  const half = bot.size / 2;
+  const occupied = new Set(simulated.map(tile => key(tile.x, tile.y)));
+  const options = [];
+  const addOption = option => {
+    const index = options.findIndex(current =>
+      option.score > current.score ||
+      (option.score === current.score && option.distance < current.distance) ||
+      (option.score === current.score && option.distance === current.distance && option.index < current.index));
+    if (index === -1) {
+      if (options.length < limit) options.push(option);
+      return;
+    }
+    options.splice(index, 0, option);
+    if (options.length > limit) options.pop();
+  };
+  for (let i = 0; i < cards.length; i++) {
+    const { type, rarity } = cards[i];
+    if (!TILES[type] || type === 'banditen' || type === 'rathaus') continue;
+    const chain = SUPPLY_CHAINS[type];
+    for (let x = bot.x - half; x < bot.x + half; x++) for (let y = bot.y - half; y < bot.y + half; y++) {
+      if (!inWorld(s, x, y) || tileAt(s, x, y) || occupied.has(key(x, y))) continue;
+      const candidate = { type, x, y, rarity, owner: 'bot' };
+      const neighbors = NEIGHBORS
+        .map(([dx, dy]) => tileAt(s, x + dx, y + dy) || simulated.find(tile => tile.x === x + dx && tile.y === y + dy))
+        .filter(tile => tile && sameOwner(candidate, tile));
+      const score = neighbors.reduce((sum, tile) => {
+        const supplier = chain?.supplier === tile.type || SUPPLY_CHAINS[tile.type]?.supplier === type;
+        return sum + pairValue(candidate, tile) + (supplier ? 4 : 0);
+      }, 0);
+      const distance = Math.abs(x - bot.x) + Math.abs(y - bot.y);
+      addOption({ index: i, type, x, y, rarity, score, distance, tile: candidate });
+    }
+  }
+  return options;
+}
+
+function bestBotPlanScore(s, bot, cards, simulated, depth) {
+  if (depth <= 0 || !cards.length) return 0;
+  let bestScore = 0;
+  for (const option of botPlacementOptions(s, bot, cards, simulated, 3)) {
+    const remaining = cards.filter((_, index) => index !== option.index);
+    const score = option.score + bestBotPlanScore(s, bot, remaining, [...simulated, option.tile], depth - 1);
+    if (score > bestScore) bestScore = score;
+  }
+  return bestScore;
+}
+
 export function playBotCards(s) {
   const bot = s.bot;
   if (!bot || !Array.isArray(bot.deck) || !Array.isArray(bot.deckRarities)) return 0;
   const difficulty = BOT_DIFFICULTIES[bot.difficulty] || BOT_DIFFICULTIES.easy;
   let placed = 0;
-  const half = bot.size / 2;
   while (true) {
-    let best = null;
-    for (let i = 0; i < bot.deck.length; i++) {
-      const type = bot.deck[i];
-      if (!TILES[type] || type === 'banditen' || type === 'rathaus') continue;
-      const chain = SUPPLY_CHAINS[type];
-      for (let x = bot.x - half; x < bot.x + half; x++) for (let y = bot.y - half; y < bot.y + half; y++) {
-        if (!inWorld(s, x, y) || tileAt(s, x, y)) continue;
-        const candidate = { type, x, y, rarity: bot.deckRarities[i], owner: 'bot' };
-        let score = partnersOf(s, candidate).reduce((sum, tile) => sum + pairValue(candidate, tile), 0);
-        for (const neighbor of NEIGHBORS.map(([dx, dy]) => tileAt(s, x + dx, y + dy)).filter(Boolean)) {
-          if (chain?.supplier === neighbor.type || SUPPLY_CHAINS[neighbor.type]?.supplier === type) score += 4;
-        }
-        score += difficulty.lookAhead * tileStrength(candidate);
-        const distance = Math.abs(x - bot.x) + Math.abs(y - bot.y);
-        if (!best || score > best.score || (score === best.score && distance < best.distance)) {
-          best = { index: i, type, x, y, rarity: bot.deckRarities[i], score, distance };
+    const cards = bot.deck.map((type, index) => ({ type, rarity: bot.deckRarities[index] }));
+    const options = botPlacementOptions(s, bot, cards, [], difficulty.lookAhead > 0 ? 3 : 1);
+    if (!options.length) break;
+    let best = options[0];
+    if (difficulty.lookAhead > 0) {
+      let bestScore = -Infinity;
+      for (const option of options) {
+        const remaining = cards.filter((_, index) => index !== option.index);
+        const score = option.score + bestBotPlanScore(s, bot, remaining, [option.tile], difficulty.lookAhead);
+        if (score > bestScore || (score === bestScore && option.distance < best.distance)) {
+          best = option;
+          bestScore = score;
         }
       }
     }
-    if (!best) break;
     addTile(s, best.type, best.x, best.y, best.rarity || baseRarity(best.type), 'bot');
     bot.deck.splice(best.index, 1);
     bot.deckRarities.splice(best.index, 1);
