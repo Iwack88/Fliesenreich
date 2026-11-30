@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BOT_TURN_INTERVAL, EXPANSION_COST, PRODUCTION_INTERVAL, RESEARCH_COST, RESEARCH_DURATION, RESEARCHED_EXPANSION_COST, START_DECK, START_GOLD, START_RESOURCES } from '../src/config.js';
-import { activateGuard, addTile, advanceBotTurn, botProductionRates, botStorageCapacity, botTerritoryStatus, drawCard, expandWorld, inPlayerTerritory, migrateState, moveOptions, moveTile, newState as createState, pairValue, partnersOf, placeHand, placeInitialBotCards, playBotCards, planBandits, productionRates, runBotTurn, setBotDifficulty, startResearch, storageCapacity, tileProduction, updateBotProduction, useJoker, worldOrigin } from '../src/logic.js';
+import { BOT_TURN_INTERVAL, PRODUCTION_INTERVAL, RESEARCH_COST, RESEARCH_DURATION, START_DECK, START_GOLD, START_RESOURCES } from '../src/config.js';
+import { activateGuard, addTile, advanceBotTurn, botProductionRates, botStorageCapacity, botTerritoryStatus, claimFields, drawCard, inBotTerritory, inPlayerTerritory, migrateState, moveOptions, moveTile, newState as createState, pairValue, partnersOf, placeHand, placeInitialBotCards, playBotCards, planBandits, productionRates, runBotTurn, setBotDifficulty, storageCapacity, territoryCells, tileProduction, updateBotProduction, useJoker, worldOrigin } from '../src/logic.js';
 
 function newState(...args) {
   const state = createState(...args);
@@ -35,55 +35,22 @@ test('new world has separate 8×8 territories on a 64×64 map', () => {
   assert.equal(productionRates(s).werkzeug, 1);
 });
 
-test('32×32 world keeps both 16×16 territories separate in either expansion order', () => {
-  for (const botFirst of [true, false]) {
-    const s = newState(32);
-    placeInitialBotCards(s);
-    assert.deepEqual(worldOrigin(s), { x: -4, y: -4 });
-    assert.deepEqual([s.bot.x, s.bot.y, s.bot.size], [24, 24, 8]);
-    assert.equal(botTerritoryStatus(s).capacity, 64);
-    const original = structuredClone(s.tiles);
-    const botGold = s.bot.gold;
-    s.gold = 300;
-    s.bot.resources.forschung = RESEARCH_COST;
-    s.resources.forschung = RESEARCH_COST;
-    assert.equal(startResearch(s, 1000), false);
-    assert.equal(s.resources.forschung, RESEARCH_COST);
-    fillBotTo(s, 48);
-    if (botFirst) {
-      assert.equal(runBotTurn(s, 1000), true);
-      assert.equal(expandWorld(s), true);
-    } else {
-      assert.equal(expandWorld(s), true);
-      assert.equal(runBotTurn(s, 1000), true);
-    }
-    assert.equal(s.influenceSize, 16);
-    assert.deepEqual([s.bot.x, s.bot.y, s.bot.size], [20, 20, 16]);
-    assert.equal(s.bot.gold, botGold - EXPANSION_COST);
-    assert.equal(s.bot.resources.forschung, RESEARCH_COST);
-    assert.deepEqual(s.bot.research, { completed: false, endsAt: null });
-    assert.equal(botTerritoryStatus(s).capacity, 256);
-    assert.equal(inPlayerTerritory(s, 11, 11), true);
-    assert.equal(inPlayerTerritory(s, 12, 12), false);
-    for (const [position, tile] of Object.entries(original)) assert.deepEqual(s.tiles[position], tile);
-    s.research.completed = true;
-    s.bot.research.completed = true;
-    s.bot.gold = RESEARCHED_EXPANSION_COST;
-    s.gold = RESEARCHED_EXPANSION_COST;
-    const before = structuredClone(s);
-    assert.equal(expandWorld(s), false);
-    assert.deepEqual(s, before);
-    fillBotTo(s, 192);
-    s.bot.crafting = [{ pack: 'natur', duration: 1, endsAt: 9999 }];
-    assert.equal(runBotTurn(s, 1001), false);
-    assert.equal(s.bot.size, 16);
-    assert.equal(s.bot.gold, RESEARCHED_EXPANSION_COST);
-    const loaded = JSON.parse(JSON.stringify(s));
-    migrateState(loaded, 1001);
-    assert.equal(loaded.size, 32);
-    assert.equal(loaded.influenceSize, 16);
-    assert.equal(loaded.bot.size, 16);
-  }
+test('both sides preserve distinct territories when they expand on 32×32', () => {
+  const s = newState(32);
+  s.research.completed = s.bot.research.completed = true;
+  s.gold = s.bot.gold = 100;
+  fillBotTo(s, 48);
+  assert.equal(claimFields(s, [{ x: 4, y: 0 }, { x: 5, y: 0 }]), true);
+  assert.equal(runBotTurn(s, 1000), true);
+  assert.equal(botTerritoryStatus(s).capacity, 69);
+  assert.equal(s.bot.gold, 50);
+  assert.equal(s.gold, 80);
+  assert.equal(inPlayerTerritory(s, 5, 0), true);
+  assert.ok(territoryCells(s, 'bot').every(([x, y]) => !inPlayerTerritory(s, x, y)));
+  const loaded = JSON.parse(JSON.stringify(s));
+  migrateState(loaded);
+  assert.deepEqual(territoryCells(loaded, 'bot'), territoryCells(s, 'bot'));
+  assert.deepEqual(territoryCells(loaded, 'player'), territoryCells(s, 'player'));
 });
 
 test('new worlds reject unsupported dimensions', () => {
@@ -140,95 +107,90 @@ test('bot expands independently at 75 percent using only its own gold', () => {
   fillBotTo(s, 47);
   assert.equal(runBotTurn(s), false);
   fillBotTo(s, 48);
-  s.bot.gold = EXPANSION_COST - 1;
+  s.bot.research.completed = true;
+  s.bot.gold = 9;
   assert.equal(runBotTurn(s), false);
   assert.equal(s.bot.size, 8);
   const playerGold = s.gold;
   const tiles = structuredClone(s.tiles);
-  s.bot.gold = EXPANSION_COST;
+  s.bot.gold = 50;
   assert.equal(runBotTurn(s), true);
-  assert.equal(s.bot.size, 16);
+  assert.equal(s.bot.size, 8);
   assert.equal(s.bot.gold, 0);
   assert.equal(s.gold, playerGold);
-  assert.equal(botTerritoryStatus(s).capacity, 256);
+  assert.equal(botTerritoryStatus(s).capacity, 69);
   assert.deepEqual(s.tiles, tiles);
   assert.equal(inPlayerTerritory(s, 0, 0), true);
   assert.equal(runBotTurn(s), false);
   const loaded = JSON.parse(JSON.stringify(s));
   migrateState(loaded);
-  assert.equal(loaded.bot.size, 16);
+  assert.equal(loaded.bot.size, 8);
+  assert.equal(botTerritoryStatus(loaded).capacity, 69);
   assert.equal(loaded.bot.gold, 0);
 });
 
-test('bot researches independently before its second expansion', () => {
+test('bot researches both unlocks independently and completes them offline', () => {
   const s = newState();
   placeInitialBotCards(s);
   fillBotTo(s, 48);
   s.bot.resources.forschung = RESEARCH_COST;
   assert.equal(runBotTurn(s, 1000), true);
-  assert.equal(s.bot.size, 16);
+  assert.equal(botTerritoryStatus(s).capacity, 64);
   assert.equal(s.bot.resources.forschung, 0);
   assert.deepEqual(s.bot.research, { completed: false, endsAt: 1000 + RESEARCH_DURATION });
-  fillBotTo(s, 192);
-  s.bot.gold = RESEARCHED_EXPANSION_COST;
-  assert.equal(runBotTurn(s, 1001), false);
   const loaded = JSON.parse(JSON.stringify(s));
   migrateState(loaded);
   updateBotProduction(loaded, 1000 + RESEARCH_DURATION);
   assert.equal(loaded.bot.research.completed, true);
   assert.equal(loaded.research.completed, false);
-  loaded.bot.gold = RESEARCHED_EXPANSION_COST - 1;
-  assert.equal(runBotTurn(loaded, 1000 + RESEARCH_DURATION), false);
-  assert.equal(loaded.bot.size, 16);
-  loaded.bot.gold = RESEARCHED_EXPANSION_COST;
+  loaded.bot.resources.forschung = RESEARCH_COST;
   assert.equal(runBotTurn(loaded, 1000 + RESEARCH_DURATION), true);
-  assert.equal(loaded.bot.size, 32);
-  assert.equal(loaded.bot.gold, 0);
-  assert.equal(botTerritoryStatus(loaded).capacity, 1024);
-  loaded.gold = 300;
-  loaded.research.completed = true;
-  assert.equal(expandWorld(loaded), true);
-  assert.equal(expandWorld(loaded), true);
-  assert.equal(inPlayerTerritory(loaded, 27, 27), true);
-  assert.equal(inPlayerTerritory(loaded, 28, 28), false);
+  assert.equal(loaded.bot.packResearch.endsAt, 1000 + 2 * RESEARCH_DURATION);
+  updateBotProduction(loaded, 1000 + 2 * RESEARCH_DURATION);
+  assert.equal(loaded.bot.packResearch.completed, true);
+  assert.equal(loaded.packResearch.completed, false);
 });
 
 test('bot waits for its turn after loading and expands even without pending cards', () => {
   const s = newState();
   placeInitialBotCards(s);
   fillBotTo(s, 64);
+  s.bot.research.completed = true;
   s.bot.roundPending = false;
   assert.equal(runBotTurn(s, 1000, { manageEconomy: false }), false);
   assert.equal(advanceBotTurn(s, BOT_TURN_INTERVAL - 1), false);
   assert.equal(s.bot.size, 8);
   assert.equal(advanceBotTurn(s, 1), true);
-  assert.equal(s.bot.size, 16);
+  assert.equal(botTerritoryStatus(s).capacity, 69);
 });
 
 test('expansion lets the bot place cards waiting for space', () => {
   const s = newState();
   placeInitialBotCards(s);
   fillBotTo(s, 64);
+  s.bot.research.completed = true;
   s.bot.deck = ['wald'];
   s.bot.deckRarities = ['common'];
   s.bot.roundPending = true;
   assert.equal(advanceBotTurn(s, BOT_TURN_INTERVAL), true);
-  assert.equal(s.bot.size, 16);
+  assert.equal(botTerritoryStatus(s).capacity, 69);
   assert.equal(s.bot.lastTurnPlaced, 1);
   assert.equal(s.bot.roundPending, false);
+  const placed = Object.values(s.tiles).find(tile => tile.owner === 'bot' && tile.type === 'wald' && s.territory.bot[`${tile.x},${tile.y}`]);
+  assert.ok(inBotTerritory(s, placed.x, placed.y));
+  assert.equal(s.territory.bot[`${placed.x},${placed.y}`], true);
 });
 
-test('bot does not claim another owner or special field when expanding', () => {
+test('bot avoids occupied and reserved fields when expanding', () => {
   for (const kind of ['tile', 'specialSlots', 'protectedFields', 'fertileFields']) {
     const s = newState();
     placeInitialBotCards(s);
     fillBotTo(s, 48);
-    if (kind === 'tile') addTile(s, 'wald', 44, 44);
-    else s[kind]['44,44'] = true;
-    const gold = s.bot.gold;
-    assert.equal(runBotTurn(s), false, kind);
-    assert.equal(s.bot.size, 8, kind);
-    assert.equal(s.bot.gold, gold, kind);
+    s.bot.research.completed = true;
+    if (kind === 'tile') addTile(s, 'wald', 51, 52);
+    else s[kind]['51,52'] = true;
+    assert.equal(runBotTurn(s), true, kind);
+    assert.equal(inBotTerritory(s, 51, 52), false, kind);
   }
 });
 
@@ -242,22 +204,16 @@ test('older saves receive independent bot research without resetting progress', 
   assert.equal(s.research.completed, false);
 });
 
-test('bot cannot expand into the future player territory in centered saves', () => {
+test('bot cannot claim the existing player territory in centered saves', () => {
   const s = newState();
   delete s.playerOrigin;
   delete s.tiles['56,56'];
   s.bot.x = 24;
   s.bot.y = 24;
   addTile(s, 'rathaus', 24, 24, 'common', 'bot');
-  fillBotTo(s, 48);
-  assert.equal(runBotTurn(s), true);
-  assert.equal(s.bot.size, 16);
   s.bot.research.completed = true;
-  s.bot.gold = RESEARCHED_EXPANSION_COST;
-  fillBotTo(s, 192);
-  assert.equal(runBotTurn(s), false);
-  assert.equal(s.bot.size, 16);
-  assert.equal(s.bot.gold, RESEARCHED_EXPANSION_COST);
+  assert.equal(claimFields(s, [{ x: 0, y: 0 }], 'bot'), false);
+  assert.equal(inPlayerTerritory(s, 0, 0), true);
 });
 
 test('a new game resets the bot state instead of carrying over progress', () => {
@@ -551,24 +507,21 @@ test('difficulty migration defaults old saves to easy and preserves bot progress
   assert.equal(s.bot.resources.holz, 45);
 });
 
-test('expansion grows from the corner and preserves the original territory', () => {
+test('field purchases grow from the corner and preserve the original territory', () => {
   const s = newState();
   const initial = structuredClone(s.tiles);
   s.gold = 300;
   s.research.completed = true;
-  assert.equal(expandWorld(s), true);
+  assert.equal(claimFields(s, [{ x: 4, y: 3 }, { x: 5, y: 3 }]), true);
   assert.ok(inPlayerTerritory(s, -4, -4));
-  assert.ok(inPlayerTerritory(s, 11, 11));
-  assert.equal(inPlayerTerritory(s, 12, 0), false);
-  assert.equal(expandWorld(s), true);
-  assert.ok(inPlayerTerritory(s, 27, 27));
-  assert.equal(inPlayerTerritory(s, 28, 27), false);
+  assert.ok(inPlayerTerritory(s, 5, 3));
+  assert.equal(inPlayerTerritory(s, 5, 4), false);
   assert.equal(inPlayerTerritory(s, -5, 0), false);
   for (const [position, tile] of Object.entries(initial)) assert.deepEqual(s.tiles[position], tile);
   assert.ok(Object.values(s.tiles).filter(tile => tile.owner !== 'bot').every(tile => inPlayerTerritory(s, tile.x, tile.y)));
 });
 
-test('existing centered saves remain unchanged and retain centered expansion', () => {
+test('existing centered saves retain their territory and allow neighboring purchases', () => {
   const s = newState();
   delete s.playerOrigin;
   delete s.tiles['56,56'];
@@ -579,10 +532,11 @@ test('existing centered saves remain unchanged and retain centered expansion', (
   assert.deepEqual(s.tiles, before);
   assert.deepEqual(worldOrigin(s), { x: -32, y: -32 });
   s.gold = 300;
-  assert.equal(expandWorld(s), true);
-  assert.ok(inPlayerTerritory(s, -8, -8));
-  assert.ok(inPlayerTerritory(s, 7, 7));
-  assert.equal(inPlayerTerritory(s, 8, 0), false);
+  s.research.completed = true;
+  assert.equal(claimFields(s, [{ x: -5, y: 0 }]), true);
+  assert.ok(inPlayerTerritory(s, -5, 0));
+  assert.ok(inPlayerTerritory(s, 3, 3));
+  assert.equal(inPlayerTerritory(s, 4, 0), false);
 });
 
 test('bandit targets respect the new world edge', () => {

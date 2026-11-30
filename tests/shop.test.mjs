@@ -174,7 +174,7 @@ test('buying charges once and survives reload until the next refresh', () => {
   assert.equal(buyShopCard(loaded, card, loaded.shop.round), false);
 });
 
-test('refreshes replace stock, reject stale offers and can offer every playable card', t => {
+test('refreshes replace stock, reject stale offers and exclude the researched field joker', t => {
   let seed = 42;
   t.mock.method(Math, 'random', () => {
     seed = (1664525 * seed + 1013904223) >>> 0;
@@ -190,7 +190,7 @@ test('refreshes replace stock, reject stale offers and can offer every playable 
     }
     assert.equal(buyShopCard(s, s.shop.offers[0].card, s.shop.round - 1), false);
   }
-  assert.deepEqual(seen, new Set(Object.keys(CARDS).filter(id => id !== 'banditen')));
+  assert.deepEqual(seen, new Set(Object.keys(CARDS).filter(id => id !== 'banditen' && id !== 'joker_gebiet')));
   const before = s.shop.round;
   advanceShop(s, SHOP_INTERVAL * 2 + 60000);
   assert.equal(s.shop.round, before + 2);

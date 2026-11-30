@@ -1,4 +1,4 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, LAND_WEIGHTS, EXPANSION_LAND_TILES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, BOT_TURN_INTERVAL, BOT_TERRITORY_WARNING_RATIO, BOT_DIFFICULTIES, BOT_GOALS, BOT_PACKS, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, FERTILE_BONUS, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, WORLD_SIZES, BOT_START, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, DECK_CAPACITY, MAX_CRAFT_JOBS } from './config.js?v=52';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, BOT_TURN_INTERVAL, BOT_TERRITORY_WARNING_RATIO, BOT_TERRITORY_FIELDS_PER_TURN, TERRITORY_FIELD_COST, BOT_DIFFICULTIES, BOT_GOALS, BOT_PACKS, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, FERTILE_BONUS, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, WORLD_SIZES, BOT_START, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, DECK_CAPACITY, MAX_CRAFT_JOBS } from './config.js?v=53';
 
 const key = (x, y) => `${x},${y}`;
 export const DIRS4 = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -52,6 +52,9 @@ export function newState(worldSize = WORLD_SIZE) {
   s.bot.gold = START_GOLD;
   s.bot.resources = { ...START_RESOURCES };
   s.bot.research = { completed: false, endsAt: null };
+  s.bot.packResearch = { completed: false, endsAt: null };
+  s.packResearch = { completed: false, endsAt: null };
+  s.territory = { player: {}, bot: {} };
   s.bot.crafting = [];
   s.bot.nextPack = 'natur';
   s.bot.deck = [...s.deck];
@@ -153,10 +156,13 @@ function addSpecialSlots(s, isNew = () => true) {
 
 export function migrateState(s, now = Date.now()) {
   let changed = false;
+  if (!s.territory) { s.territory = { player: {}, bot: {} }; changed = true; }
+  if (!s.packResearch) { s.packResearch = { completed: false, endsAt: null }; changed = true; }
   if (s.bot) {
     if (s.bot.gold == null) { s.bot.gold = START_GOLD; changed = true; }
     if (!s.bot.resources) { s.bot.resources = { ...START_RESOURCES }; changed = true; }
     if (!s.bot.research) { s.bot.research = { completed: false, endsAt: null }; changed = true; }
+    if (!s.bot.packResearch) { s.bot.packResearch = { completed: false, endsAt: null }; changed = true; }
     if (!Array.isArray(s.bot.crafting)) { s.bot.crafting = []; changed = true; }
     if (!s.bot.shop) {
       s.bot.shop = { elapsed: 0, round: 0, offers: [] };
@@ -311,15 +317,11 @@ function inWorld(s, x, y) {
 export function botTerritoryStatus(s) {
   const bot = s.bot;
   if (!bot) return null;
-  const half = bot.size / 2;
   let capacity = 0;
   let occupied = 0;
-  for (let x = bot.x - half; x < bot.x + half; x++) {
-    for (let y = bot.y - half; y < bot.y + half; y++) {
-      if (!inWorld(s, x, y)) continue;
-      capacity++;
-      if (tileAt(s, x, y)) occupied++;
-    }
+  for (const [x, y] of territoryCells(s, 'bot')) {
+    capacity++;
+    if (tileAt(s, x, y)) occupied++;
   }
   const free = capacity - occupied;
   return {
@@ -334,10 +336,16 @@ export function botTerritoryStatus(s) {
 export function inPlayerTerritory(s, x, y) {
   if (!s.bot) return s.size == null || inWorld(s, x, y);
   if (!inWorld(s, x, y)) return false;
+  return !inBotTerritory(s, x, y) &&
+    (inPlayerArea(s, s.influenceSize, x, y) || !!s.territory?.player?.[key(x, y)]);
+}
+
+export function inBotTerritory(s, x, y) {
+  if (!s.bot || !inWorld(s, x, y)) return false;
   const { x: bx, y: by, size } = s.bot;
   const half = size / 2;
-  return inPlayerArea(s, s.influenceSize, x, y) &&
-    !(x >= bx - half && x < bx + half && y >= by - half && y < by + half);
+  return !!s.territory?.bot?.[key(x, y)] ||
+    (x >= bx - half && x < bx + half && y >= by - half && y < by + half);
 }
 
 function inPlayerArea(s, size, x, y) {
@@ -346,82 +354,69 @@ function inPlayerArea(s, size, x, y) {
     y >= s.playerOrigin.y && y < s.playerOrigin.y + size;
 }
 
-export const maxInfluenceSize = s => s.size === 32 ? EXPANDED_SIZE : RESEARCHED_SIZE;
-
-function expandBotTerritory(s) {
-  const bot = s.bot;
-  const size = bot.size === START_SIZE ? EXPANDED_SIZE :
-    bot.size === EXPANDED_SIZE && bot.research?.completed ? RESEARCHED_SIZE : null;
-  if (!size || size > maxInfluenceSize(s)) return false;
-  const cost = size === EXPANDED_SIZE ? EXPANSION_COST : RESEARCHED_EXPANSION_COST;
-  if (bot.gold < cost || size > s.size) return false;
-
+export function territoryCells(s, owner = 'player') {
   const origin = worldOrigin(s);
-  const half = size / 2;
-  const x = Math.max(origin.x + half, Math.min(bot.x, origin.x + s.size - half));
-  const y = Math.max(origin.y + half, Math.min(bot.y, origin.y + s.size - half));
-  const maxPlayerSize = maxInfluenceSize(s);
-  const playerX = s.playerOrigin?.x ?? -maxPlayerSize / 2;
-  const playerY = s.playerOrigin?.y ?? -maxPlayerSize / 2;
-  if (x - half < playerX + maxPlayerSize && x + half > playerX &&
-      y - half < playerY + maxPlayerSize && y + half > playerY) return false;
-  const oldHalf = bot.size / 2;
-  if (bot.x - oldHalf < x - half || bot.x + oldHalf > x + half ||
-      bot.y - oldHalf < y - half || bot.y + oldHalf > y + half) return false;
-  for (let px = x - half; px < x + half; px++) {
-    for (let py = y - half; py < y + half; py++) {
-      if (px >= bot.x - oldHalf && px < bot.x + oldHalf &&
-          py >= bot.y - oldHalf && py < bot.y + oldHalf) continue;
-      const field = key(px, py);
-      if ((s.tiles[field] && s.tiles[field].owner !== 'bot') || s.specialSlots?.[field] ||
-          s.protectedFields?.[field] || s.fertileFields?.[field]) return false;
+  const cells = [];
+  const owns = owner === 'bot' ? inBotTerritory : inPlayerTerritory;
+  for (let x = origin.x; x < origin.x + s.size; x++) for (let y = origin.y; y < origin.y + s.size; y++) {
+    if (owns(s, x, y)) cells.push([x, y]);
+  }
+  return cells;
+}
+
+export function canClaimField(s, x, y, owner = 'player', selected = new Set()) {
+  if (!Number.isInteger(x) || !Number.isInteger(y) || !inWorld(s, x, y)) return false;
+  const field = key(x, y);
+  if (selected.has(field) || inPlayerTerritory(s, x, y) || inBotTerritory(s, x, y) ||
+      tileAt(s, x, y) || s.specialSlots?.[field] || s.protectedFields?.[field] || s.fertileFields?.[field]) return false;
+  const owns = owner === 'bot' ? inBotTerritory : inPlayerTerritory;
+  return DIRS4.some(([dx, dy]) => owns(s, x + dx, y + dy) || selected.has(key(x + dx, y + dy)));
+}
+
+export function claimFields(s, fields, owner = 'player', free = false) {
+  if (!['player', 'bot'].includes(owner) || !Array.isArray(fields) || !fields.length || (free && fields.length !== 1)) return false;
+  const account = owner === 'bot' ? s.bot : s;
+  if (!account?.research?.completed || (!free && account.gold < fields.length * TERRITORY_FIELD_COST)) return false;
+  const selected = new Set();
+  for (const { x, y } of fields) {
+    if (!canClaimField(s, x, y, owner, selected)) return false;
+    selected.add(key(x, y));
+  }
+  s.territory ||= { player: {}, bot: {} };
+  for (const field of selected) s.territory[owner][field] = true;
+  if (!free) account.gold -= fields.length * TERRITORY_FIELD_COST;
+  planBandits(s);
+  return true;
+}
+
+export function claimCandidates(s, owner = 'player', selected = new Set()) {
+  const candidates = new Map();
+  for (const [x, y] of territoryCells(s, owner)) for (const [dx, dy] of DIRS4) {
+    const nx = x + dx, ny = y + dy;
+    if (canClaimField(s, nx, ny, owner, selected)) candidates.set(key(nx, ny), { x: nx, y: ny });
+  }
+  for (const field of selected) {
+    const [x, y] = field.split(',').map(Number);
+    for (const [dx, dy] of DIRS4) {
+      const nx = x + dx, ny = y + dy;
+      if (canClaimField(s, nx, ny, owner, selected)) candidates.set(key(nx, ny), { x: nx, y: ny });
     }
   }
-
-  bot.x = x;
-  bot.y = y;
-  bot.size = size;
-  bot.gold -= cost;
-  return true;
-}
-
-function addLandTiles(s, oldSize, count) {
-  const cells = [];
-  const origin = worldOrigin(s);
-  const startX = s.playerOrigin ? s.playerOrigin.x + START_SIZE / 2 : 0;
-  const startY = s.playerOrigin ? s.playerOrigin.y + START_SIZE / 2 : 0;
-  for (let x = origin.x; x < origin.x + s.size; x++) for (let y = origin.y; y < origin.y + s.size; y++) {
-    if (!inPlayerTerritory(s, x, y) || (oldSize && inPlayerArea(s, oldSize, x, y))) continue;
-    if (s.tiles[key(x, y)] || s.specialSlots?.[key(x, y)]) continue;
-    if (!oldSize && (Math.abs(x - startX) + Math.abs(y - startY) <= 1 || Math.abs(x - startX - 1) + Math.abs(y - startY) <= 1)) continue;
-    cells.push([x, y]);
-  }
-  if (cells.length < count) throw new Error('Nicht genügend freie Felder für die Landschaftsgenerierung');
-  for (const [x, y] of shuffled(cells).slice(0, count)) {
-    addTile(s, pickWeighted(Object.entries(LAND_WEIGHTS)), x, y);
-  }
-}
-
-export function expandWorld(s) {
-  const first = s.influenceSize === START_SIZE;
-  const second = s.influenceSize === EXPANDED_SIZE && s.research?.completed && maxInfluenceSize(s) >= RESEARCHED_SIZE;
-  if (!first && !second) return false;
-  const cost = first ? EXPANSION_COST : RESEARCHED_EXPANSION_COST;
-  if (s.gold < cost) return false;
-  const oldSize = s.influenceSize;
-  s.influenceSize = first ? EXPANDED_SIZE : RESEARCHED_SIZE;
-  s.specialSlots ||= {};
-  addLandTiles(s, oldSize, EXPANSION_LAND_TILES);
-  addSpecialSlots(s, (x, y) => !inPlayerArea(s, oldSize, x, y));
-  planBandits(s);
-  s.gold -= cost;
-  return true;
+  return [...candidates.values()];
 }
 
 export function startResearch(s, now = Date.now()) {
-  if (maxInfluenceSize(s) < RESEARCHED_SIZE || !s.research || s.research.completed || s.research.endsAt != null || !(s.resources.forschung >= RESEARCH_COST)) return false;
+  if (!s.research || s.research.completed || s.research.endsAt != null || !(s.resources.forschung >= RESEARCH_COST)) return false;
   s.resources.forschung -= RESEARCH_COST;
   s.research.endsAt = now + RESEARCH_DURATION;
+  return true;
+}
+
+export function startPackResearch(s, now = Date.now()) {
+  if (!s.research?.completed || !s.packResearch || s.packResearch.completed || s.packResearch.endsAt != null ||
+      !(s.resources.forschung >= RESEARCH_COST)) return false;
+  s.resources.forschung -= RESEARCH_COST;
+  s.packResearch.endsAt = now + RESEARCH_DURATION;
   return true;
 }
 
@@ -471,7 +466,7 @@ export function shopStatus(s) {
 export function refreshShop(s, resetTimer = true) {
   s.shop.round++;
   if (resetTimer) s.shop.elapsed = 0;
-  s.shop.offers = shuffled(Object.keys(CARDS).filter(id => id !== 'banditen'))
+  s.shop.offers = shuffled(Object.keys(CARDS).filter(id => id !== 'banditen' && id !== 'joker_gebiet'))
     .slice(0, SHOP_OFFER_COUNT).map(card => ({
       card, price: Math.round(SHOP_PRICES[CARDS[card].shopTier || CARDS[card].rarity] * (1 - SHOP_DISCOUNT)), bought: false,
     }));
@@ -600,9 +595,8 @@ export function placeInitialBotCards(s) {
     let index;
     while ((index = bot.deck.indexOf(type)) !== -1) {
       let best = null;
-      const half = bot.size / 2;
-      for (let x = bot.x - half; x < bot.x + half; x++) for (let y = bot.y - half; y < bot.y + half; y++) {
-        if (!inWorld(s, x, y) || tileAt(s, x, y)) continue;
+      for (const [x, y] of territoryCells(s, 'bot')) {
+        if (tileAt(s, x, y)) continue;
         const candidate = { type, x, y, rarity: bot.deckRarities[index], owner: 'bot' };
         const score = partnersOf(s, candidate).reduce((sum, tile) => sum + pairValue(candidate, tile), 0);
         const distance = Math.abs(x - bot.x) + Math.abs(y - bot.y);
@@ -622,7 +616,7 @@ export function placeInitialBotCards(s) {
 }
 
 function botPlacementOptions(s, bot, cards, simulated, limit, preferredTypes = null) {
-  const half = bot.size / 2;
+  const cells = territoryCells(s, 'bot');
   const occupied = new Set(simulated.map(tile => key(tile.x, tile.y)));
   const options = [];
   const addOption = option => {
@@ -642,8 +636,8 @@ function botPlacementOptions(s, bot, cards, simulated, limit, preferredTypes = n
     if (!TILES[type] || type === 'banditen' || type === 'rathaus') continue;
     if (preferredTypes && !preferredTypes.includes(type)) continue;
     const chain = SUPPLY_CHAINS[type];
-    for (let x = bot.x - half; x < bot.x + half; x++) for (let y = bot.y - half; y < bot.y + half; y++) {
-      if (!inWorld(s, x, y) || tileAt(s, x, y) || occupied.has(key(x, y))) continue;
+    for (const [x, y] of cells) {
+      if (tileAt(s, x, y) || occupied.has(key(x, y))) continue;
       const candidate = { type, x, y, rarity, owner: 'bot' };
       const neighbors = NEIGHBORS
         .map(([dx, dy]) => tileAt(s, x + dx, y + dy) || simulated.find(tile => tile.x === x + dx && tile.y === y + dy))
@@ -703,12 +697,8 @@ export function playBotCards(s) {
 }
 
 function botCamps(s) {
-  const { x, y, size } = s.bot;
-  const half = size / 2;
   return Object.values(s.tiles).filter(tile =>
-    tile.type === 'banditen' &&
-    tile.x >= x - half && tile.x < x + half &&
-    tile.y >= y - half && tile.y < y + half);
+    tile.type === 'banditen' && inBotTerritory(s, tile.x, tile.y));
 }
 
 function botJokerTarget(s, joker) {
@@ -721,10 +711,9 @@ function botJokerTarget(s, joker) {
   }
   if (joker === 'joker_fruchtboden') {
     if (!bot.deck.includes('windmuehle')) return null;
-    const half = bot.size / 2;
     const fields = Object.values(s.tiles).filter(tile => tile.owner === 'bot' && tile.type === 'feld');
     let best = null;
-    for (let x = bot.x - half; x < bot.x + half; x++) for (let y = bot.y - half; y < bot.y + half; y++) {
+    for (const [x, y] of territoryCells(s, 'bot')) {
       const field = key(x, y);
       if (tileAt(s, x, y) || s.fertileFields?.[field]) continue;
       const adjacentFields = fields.filter(tile => Math.abs(tile.x - x) <= 1 && Math.abs(tile.y - y) <= 1);
@@ -777,7 +766,10 @@ function playBotJokers(s) {
   for (let i = 0; i < bot.deck.length;) {
     const joker = bot.deck[i];
     let applied = false;
-    if (joker === 'joker_banditenzeit' && botCamps(s).length &&
+    if (joker === 'joker_gebiet' && bot.research.completed) {
+      const target = claimCandidates(s, 'bot')[0];
+      applied = !!target && claimFields(s, [target], 'bot', true);
+    } else if (joker === 'joker_banditenzeit' && botCamps(s).length &&
         s.banditElapsed >= BANDIT_INTERVAL / 2) {
       s.banditElapsed = 0;
       applied = true;
@@ -821,8 +813,7 @@ function botGoal(s) {
   if (!bot) return null;
   const tiles = Object.values(s.tiles).filter(tile => tile.owner === 'bot');
   for (const [index, goal] of BOT_GOALS.entries()) {
-    if (goal.untilResearch && (maxInfluenceSize(s) < RESEARCHED_SIZE ||
-        bot.research.completed || bot.research.endsAt != null)) continue;
+    if (goal.untilResearch && bot.packResearch?.completed) continue;
     const chains = Object.entries(SUPPLY_CHAINS).filter(([, chain]) => chain.resource === goal.resource);
     if (!chains.length) throw new Error(`Keine Bot-Produktionskette für ${goal.resource} definiert`);
     if (chains.some(([type, chain]) => !TILES[type] || !TILES[chain.supplier])) {
@@ -830,15 +821,13 @@ function botGoal(s) {
     }
     const producers = tiles.filter(tile => chains.some(([type]) => type === tile.type));
     if (producers.some(tile => tileProductionForOwner(s, tile, 'bot').supply.active)) continue;
-    const half = bot.size / 2;
     const options = producers.map(tile => {
       const chain = SUPPLY_CHAINS[tile.type];
       const count = suppliersOf(s, tile, chain).length;
       const required = chain.required ?? MIN_SUPPLIERS;
       const free = NEIGHBORS.filter(([dx, dy]) => {
         const x = tile.x + dx, y = tile.y + dy;
-        return x >= bot.x - half && x < bot.x + half && y >= bot.y - half &&
-          y < bot.y + half && inWorld(s, x, y) && !tileAt(s, x, y);
+        return inBotTerritory(s, x, y) && !tileAt(s, x, y);
       }).length;
       return { supplier: chain.supplier, count, required, free };
     }).filter(option => option.count + option.free >= option.required)
@@ -877,10 +866,17 @@ function botPacksFor(needed) {
 export function botPackPriority(s) {
   const bot = s.bot;
   if (!bot) return null;
+  const territory = botTerritoryStatus(s);
+  if ((territory.isNearlyFull || territory.isFull) && !bot.deck.includes('joker_gebiet') &&
+      canStartPack(bot, 'gebiet')) {
+    return { pack: 'gebiet', reason: 'Gebiet fast voll', needed: [], owned: 0, choices: ['gebiet'] };
+  }
   const goal = botGoal(s);
   if (!goal) {
-    return { pack: bot.nextPack, reason: 'ausgewogener Nachschub', needed: [], owned: 0,
-      choices: [bot.nextPack, ...BOT_PACKS.filter(pack => pack !== bot.nextPack).reverse()] };
+    const available = BOT_PACKS.filter(pack => pack !== 'gebiet' || bot.packResearch?.completed);
+    const next = available.includes(bot.nextPack) ? bot.nextPack : available[0];
+    return { pack: next, reason: 'ausgewogener Nachschub', needed: [], owned: 0,
+      choices: [next, ...available.filter(pack => pack !== next).reverse()] };
   }
   const owned = bot.deck.filter(type => goal.needed.includes(type)).length;
   const choices = botPacksFor([...new Set([...goal.needed, ...goal.support])]);
@@ -889,7 +885,11 @@ export function botPackPriority(s) {
 
 function startBotPack(s, now) {
   const bot = s.bot;
-  if (bot.crafting.length || bot.roundPending || !botTerritoryStatus(s).free) return false;
+  if (bot.crafting.length) return false;
+  const territory = botTerritoryStatus(s);
+  if ((territory.isNearlyFull || territory.isFull) && !bot.deck.includes('joker_gebiet') &&
+      queuePack(bot, 'gebiet', now)) return true;
+  if (bot.roundPending || !territory.free) return false;
   const priority = botPackPriority(s);
   if (!priority.pack) return false;
   for (const pack of priority.choices) {
@@ -922,13 +922,21 @@ export function runBotTurn(s, now = Date.now(), { manageEconomy = true } = {}) {
   let changed = false;
   if (manageEconomy) {
     const territory = botTerritoryStatus(s);
-    if ((territory.isNearlyFull || territory.isFull) && expandBotTerritory(s)) changed = true;
-    if (maxInfluenceSize(s) >= RESEARCHED_SIZE && bot.size === EXPANDED_SIZE && bot.research && !bot.research.completed &&
-        bot.research.endsAt == null && bot.resources.forschung >= RESEARCH_COST) {
-      bot.resources.forschung -= RESEARCH_COST;
-      bot.research.endsAt = now + RESEARCH_DURATION;
-      changed = true;
+    if ((territory.isNearlyFull || territory.isFull) && bot.research.completed) {
+      const selected = new Set(), fields = [];
+      while (fields.length < BOT_TERRITORY_FIELDS_PER_TURN &&
+             bot.gold >= (fields.length + 1) * TERRITORY_FIELD_COST) {
+        const neighbors = ({ x, y }) => DIRS4.filter(([dx, dy]) =>
+          inBotTerritory(s, x + dx, y + dy) || selected.has(key(x + dx, y + dy))).length;
+        const target = claimCandidates(s, 'bot', selected).sort((a, b) =>
+          neighbors(b) - neighbors(a) || (a.x + a.y) - (b.x + b.y))[0];
+        if (!target) break;
+        fields.push(target);
+        selected.add(key(target.x, target.y));
+      }
+      if (fields.length && claimFields(s, fields, 'bot')) changed = true;
     }
+    if (startResearch(bot, now) || startPackResearch(bot, now)) changed = true;
   }
   if (manageEconomy || bot.roundPending) {
     if (playBotJokers(s)) changed = true;
@@ -1135,6 +1143,13 @@ export function partnersOf(s, tile) {
 
 export function useJoker(s, x, y, now = Date.now()) {
   const tile = tileAt(s, x, y);
+  if (s.hand === 'joker_gebiet') {
+    if (!claimFields(s, [{ x, y }], 'player', true)) return null;
+    s.hand = null;
+    s.handRarity = null;
+    recordQuestEvent(s, 'joker', now);
+    return { kind: 'territory', x, y };
+  }
   if (!inPlayerTerritory(s, x, y) || tile?.owner === 'bot') return null;
   if (s.hand === 'joker_fruchtboden') {
     if (!Number.isInteger(x) || !Number.isInteger(y) || tile || s.fertileFields?.[key(x, y)]) return null;
@@ -1381,10 +1396,12 @@ export function updateProduction(s, now = Date.now()) {
     s.crafting = s.crafting.filter(job => job.endsAt > now);
     changed = true;
   }
-  if (s.research && !s.research.completed && s.research.endsAt != null && s.research.endsAt <= now) {
-    s.research.completed = true;
-    s.research.endsAt = null;
-    changed = true;
+  for (const research of [s.research, s.packResearch]) {
+    if (research && !research.completed && research.endsAt != null && research.endsAt <= now) {
+      research.completed = true;
+      research.endsAt = null;
+      changed = true;
+    }
   }
   return changed;
 }
@@ -1397,10 +1414,12 @@ export function updateBotProduction(s, now = Date.now()) {
     bot.productionAt = now;
     changed = true;
   }
-  if (bot.research && !bot.research.completed && bot.research.endsAt != null && bot.research.endsAt <= now) {
-    bot.research.completed = true;
-    bot.research.endsAt = null;
-    changed = true;
+  for (const research of [bot.research, bot.packResearch]) {
+    if (research && !research.completed && research.endsAt != null && research.endsAt <= now) {
+      research.completed = true;
+      research.endsAt = null;
+      changed = true;
+    }
   }
   const finished = bot.crafting.filter(job => job.endsAt <= now);
   for (const job of finished) {
@@ -1570,14 +1589,14 @@ const hasCraftSlot = s => s.crafting.length < MAX_CRAFT_JOBS;
 
 export function canStartPack(s, packId) {
   const pack = PACKS[packId];
-  return !!(pack && hasCraftSlot(s) &&
+  return !!(pack && (packId !== 'gebiet' || s.packResearch?.completed) && hasCraftSlot(s) &&
     Object.entries(pack.cost).every(([id, amount]) => (id === 'gold' ? s.gold : s.resources[id]) >= amount));
 }
 
 // Wie viele Aufträge dieses Packs sich gerade bezahlen und einreihen lassen.
 export function maxStartablePacks(s, packId) {
   const pack = PACKS[packId];
-  if (!pack) return 0;
+  if (!pack || (packId === 'gebiet' && !s.packResearch?.completed)) return 0;
   const affordable = Math.min(...Object.entries(pack.cost).map(([id, amount]) => Math.floor((id === 'gold' ? s.gold : s.resources[id]) / amount)));
   return Math.max(0, Math.min(affordable, MAX_CRAFT_JOBS - s.crafting.length));
 }
@@ -1634,7 +1653,7 @@ function rollPackCards(packId) {
 }
 
 export function openPack(s, packId) {
-  if (!s.packs[packId]) return null;
+  if (!s.packs[packId] || (packId === 'gebiet' && !s.packResearch?.completed)) return null;
   if (!s.pendingPacks) s.pendingPacks = {};
   if (!s.pendingPacks[packId]) {
     s.pendingPacks[packId] = rollPackCards(packId);

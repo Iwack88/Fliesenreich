@@ -13,13 +13,10 @@ export const WORLD_SIZE = 64;
 export const WORLD_SIZES = [32, 64];
 export const DEFAULT_WORLD_SIZE = 32;
 export const BOT_START = { x: 56, y: 56, size: 8 };
-export const EXPANDED_SIZE = 16;
-export const EXPANSION_COST = 30;
-export const RESEARCHED_SIZE = 32;
-export const RESEARCHED_EXPANSION_COST = 150;
 export const RESEARCH_COST = 100;
 export const RESEARCH_DURATION = 10 * 60000;
-export const EXPANSION_LAND_TILES = 36;
+export const TERRITORY_FIELD_COST = 10;
+export const BOT_TERRITORY_FIELDS_PER_TURN = 5;
 // Spezial-Bauplätze: Anteil freier Felder und Mindestabstand zum Startbereich.
 export const SPECIAL_SLOT_SHARE = 0.08;
 export const SPECIAL_SLOT_CLEARANCE = 2;
@@ -86,7 +83,7 @@ export const BOT_GOALS = [
   { resource: 'gold', name: 'Gold' },
   { resource: 'forschung', name: 'Forschung', untilResearch: true },
 ];
-export const BOT_PACKS = ['natur', 'basis', 'humancity'];
+export const BOT_PACKS = ['natur', 'basis', 'humancity', 'gebiet'];
 export const MIN_SUPPLIERS = 2;
 export const SUPPLIER_OUTPUT = 2;
 export const EMERGENCY_RATE = 0.25;
@@ -117,6 +114,11 @@ export const PACKS = {
     name: 'Joker-Pack', cost: { werkzeug: 100, gold: 350 }, duration: 8 * 60000,
     extraChance: 0.4, hazardChance: 0,
     weights: { joker_loeschen: 1, joker_verwandeln: 1, joker_schutz: 1, joker_banditenzeit: 1, joker_banditenschwaeche: 1, joker_shop: 1, joker_freizug: 1, joker_quest: 1, joker_fruchtboden: 1 },
+  },
+  gebiet: {
+    name: 'Gebiets-Joker-Pack', cost: { holz: 50, korn: 50, werkzeug: 50 }, duration: 8 * 60000,
+    extraChance: 0.4, hazardChance: 0,
+    weights: { joker_gebiet: 3, joker_loeschen: 1, joker_verwandeln: 1, joker_schutz: 1, joker_banditenzeit: 1, joker_banditenschwaeche: 1, joker_shop: 1, joker_freizug: 1, joker_quest: 1, joker_fruchtboden: 1 },
   },
 };
 
@@ -165,6 +167,7 @@ export const JOKERS = {
   joker_freizug: { name: 'Freizug-Joker', icon: '🧭', color: '#b88bdb', rarity: 'rare' },
   joker_quest: { name: 'Quest-Joker', icon: '📜', color: '#b88bdb', rarity: 'rare' },
   joker_fruchtboden: { name: 'Fruchtboden-Joker', icon: '🌾', color: '#b88bdb', rarity: 'rare' },
+  joker_gebiet: { name: 'Gebiets-Joker', icon: '🗺️', color: '#b88bdb', rarity: 'rare' },
 };
 
 export const HAZARDS = {

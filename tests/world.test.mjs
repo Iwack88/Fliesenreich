@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LAND_TYPES, START_DECK, EXPANSION_LAND_TILES, RARITY } from '../src/config.js';
-import { newState, addTile, availablePlacementSlots, drawCard, inBounds, placeCells, placeHand, placeInitialBotCards, expandWorld, returnHand, migrateState, moveTile, undoMove, shuffleDeck, tileProduction, updateProduction, useJoker } from '../src/logic.js';
+import { START_DECK, RARITY } from '../src/config.js';
+import { newState, addTile, availablePlacementSlots, claimFields, drawCard, inBounds, placeCells, placeHand, placeInitialBotCards, returnHand, migrateState, moveTile, undoMove, shuffleDeck, tileProduction, updateProduction, useJoker } from '../src/logic.js';
 
 test('new worlds start without random landscape in the player territory', () => {
   for (const size of [32, 64]) {
@@ -42,26 +42,16 @@ test('placement accepts any free cell within the player territory', () => {
   assert.equal(state.gold, gold);
 });
 
-test('expansion costs gold once and adds landscape only in the new area', () => {
+test('purchased fields are empty and preserve existing tiles and slots', () => {
   const state = newState();
-  const camp = addTile(state, 'banditen', -3, -3);
-  camp.target = { x: -3, y: -2 };
   const original = structuredClone(state.tiles);
-  state.gold = 29;
-  assert.equal(expandWorld(state), false);
-  state.gold = 30;
-  state.hand = 'wald';
-  assert.equal(expandWorld(state), true);
-  assert.equal(state.gold, 0);
-  assert.equal(state.size, 64);
-  assert.equal(state.influenceSize, 16);
-  assert.equal(state.hand, 'wald');
-  for (const [key, tile] of Object.entries(original)) assert.deepEqual(state.tiles[key], tile);
-  const added = Object.entries(state.tiles).filter(([key]) => !original[key]).map(([, tile]) => tile);
-  assert.equal(added.length, EXPANSION_LAND_TILES);
-  assert.ok(added.every(tile => LAND_TYPES.includes(tile.type) && !inBounds(8, tile.x, tile.y) && tile.x >= -4 && tile.x < 12 && tile.y >= -4 && tile.y < 12));
-  assert.ok(added.every(tile => !state.specialSlots[`${tile.x},${tile.y}`]));
-  assert.equal(expandWorld(state), false);
+  const slots = structuredClone(state.specialSlots);
+  state.research.completed = true;
+  assert.equal(claimFields(state, [{ x: 4, y: 0 }, { x: 5, y: 0 }]), true);
+  assert.deepEqual(state.tiles, original);
+  assert.deepEqual(state.specialSlots, slots);
+  assert.equal(state.gold, 80);
+  assert.ok(placeCells(state).some(([x, y]) => x === 5 && y === 0));
 });
 
 test('every rarity can use all free cells, including the last one', () => {
@@ -175,16 +165,6 @@ test('free placement remains available after returning a card and shuffling', ()
   addTile(loaded, 'banditen', x, y);
   assert.equal(placeHand(loaded, x, y), null);
   assert.ok(placeHand(loaded, ...availablePlacementSlots(loaded)[0]));
-});
-
-test('expanding adds special slots only in the new area', () => {
-  const state = newState();
-  const before = { ...state.specialSlots };
-  state.gold = 100;
-  assert.equal(expandWorld(state), true);
-  const added = Object.keys(state.specialSlots).filter(slot => !before[slot]);
-  assert.ok(added.length > 0);
-  for (const slot of added) assert.ok(!inBounds(8, ...slot.split(',').map(Number)));
 });
 
 test('fertile soil joker targets only free fields and persists with existing special slots', () => {

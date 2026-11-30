@@ -31,6 +31,9 @@ button { font-size: 16px; padding: 8px 16px; border: 0; border-radius: 8px; back
 button:disabled { background: #555; color: #999; }
 #panel { position: fixed; bottom: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; background: rgba(0,0,0,.6); }
 #panel.hidden { display: none; }
+#territory-panel { position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%); z-index: 4; display: flex; align-items: center; gap: 6px; padding: 8px; border-radius: 8px; background: rgba(15,30,25,.96); white-space: nowrap; }
+#territory-panel[hidden] { display: none; }
+#territory-panel button { margin: 0; padding: 8px; }
 #panel.has-ready-packs { padding-right: 90px; }
 .side-panel { position: fixed; top: 50%; right: 0; width: min(300px, calc(100vw - 48px)); transform: translate(100%, -50%); transition: transform .2s ease; z-index: 3; }
 .side-panel:not(.closed) { transform: translate(0, -50%); z-index: 4; }

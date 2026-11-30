@@ -6,7 +6,7 @@
 <title>Fliesenreich</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1e5aa8">
-<link rel="stylesheet" href="style.css?v=43">
+<link rel="stylesheet" href="style.css?v=44">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -28,6 +28,7 @@
       <button id="btn-cards" aria-label="Inventar" title="Inventar"><span class="action-icon" aria-hidden="true">🎒</span><span id="btn-cards-label" class="action-label">Inventar</span></button>
       <button id="btn-workshop" aria-label="Workshop" title="Workshop"><span class="action-icon" aria-hidden="true">🛠️</span><span class="action-label">Workshop</span></button>
       <button id="btn-research" aria-label="Forschung" title="Forschung"><span class="action-icon" aria-hidden="true">🔬</span><span class="action-label">Forschung</span></button>
+      <button id="btn-territory" aria-label="Felder kaufen" title="Felder kaufen"><span class="action-icon" aria-hidden="true">🗺️</span><span class="action-label">Felder</span></button>
       <button id="btn-warehouse" aria-label="Warehouse" title="Warehouse"><span class="action-icon" aria-hidden="true">🏚️</span><span class="action-label">Warehouse</span></button>
       <button id="btn-catalog" aria-label="Karten-Browser" title="Alle Karten ansehen"><span class="action-icon" aria-hidden="true">📖</span><span class="action-label">Karten</span></button>
       <button id="btn-archive" aria-label="Archiv" title="Archiv"><span class="action-icon" aria-hidden="true">📜</span><span class="action-label">Archiv</span></button>
@@ -52,6 +53,12 @@
       <button id="queue" aria-label="Deck öffnen"></button>
     </div>
   </div>
+</div>
+
+<div id="territory-panel" hidden>
+  <span id="territory-summary"></span>
+  <button id="territory-cancel">Abbrechen</button>
+  <button id="territory-confirm">Kaufen</button>
 </div>
 
 <div id="panel" class="hidden">
@@ -85,6 +92,6 @@
 <button id="undo-move" hidden></button>
 <div id="rotate">Bitte Handy ins Querformat drehen 🔄</div>
 
-<script type="module" src="src/main.js?v=101"></script>
+<script type="module" src="src/main.js?v=102"></script>
 </body>
 </html>

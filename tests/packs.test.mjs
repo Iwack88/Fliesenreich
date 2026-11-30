@@ -25,6 +25,7 @@ test('packs contain two value cards and at most one optional value card or hazar
       t.mock.method(Math, 'random', () => roll);
       const state = newState();
       state.packs = { [id]: 1 };
+      if (id === 'gebiet') state.packResearch.completed = true;
       state.deck = ['wasser'];
       const { cards, status, bandit } = openPack(state, id);
       assert.equal(status, 'opened');
@@ -73,6 +74,7 @@ test('pack tiers cost more and take longer as their value cards improve', () => 
   assert.ok(natur.cost.holz < basis.cost.holz && basis.cost.holz < humancity.cost.holz);
   assert.ok(natur.duration < basis.duration && basis.duration < humancity.duration);
   assert.ok(Object.keys(humancity.weights).includes('wachturm'));
-  assert.deepEqual(Object.keys(joker.weights).sort(), Object.keys(JOKERS).sort());
+  assert.deepEqual(Object.keys(joker.weights).sort(), Object.keys(JOKERS).filter(id => id !== 'joker_gebiet').sort());
+  assert.deepEqual(Object.keys(PACKS.gebiet.weights).sort(), Object.keys(JOKERS).sort());
   assert.equal(joker.hazardChance, 0);
 });

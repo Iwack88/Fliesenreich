@@ -1,5 +1,5 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_TURN_INTERVAL, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, FERTILE_BONUS, START_SIZE, DEFAULT_WORLD_SIZE, WORLD_SIZES, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=52';
-import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTerritoryStatus, botPackPriority, tileAt, worldOrigin, inPlayerTerritory, maxInfluenceSize, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, expandWorld, startResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=73';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_TURN_INTERVAL, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, FERTILE_BONUS, START_SIZE, DEFAULT_WORLD_SIZE, WORLD_SIZES, TERRITORY_FIELD_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=53';
+import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTerritoryStatus, botPackPriority, tileAt, worldOrigin, inPlayerTerritory, inBotTerritory, territoryCells, claimCandidates, canClaimField, claimFields, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, startResearch, startPackResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=74';
 
 const SAVE_KEY = 'fliesenreich-save-v9';
 const TILE = 96;
@@ -30,6 +30,9 @@ function initialCamera() {
 }
 let cam = initialCamera();
 let selected = null;   // angetipptes Tile (nur Info)
+let claimSelection = null;
+let claimPointer = null;
+let claimLastPoint = null;
 let moveMode = null;    // { tile, moves, swaps } während ein Tile verschoben wird
 let movePreview = null; // gewähltes Ziel, zweites Antippen bestätigt
 let previewBuffCache = null;
@@ -144,7 +147,16 @@ canvas.addEventListener('pointerdown', (e) => {
   if (pointers.size === 2) pinchDist = pointerDistance();
   cancelLongPress();
   longPressFired = false;
-  if (pointers.size === 1 && e.button === 0 && !moveMode && !state.hand) {
+  if (claimSelection && pointers.size === 1 && e.button === 0) {
+    syncBandits();
+    syncProduction();
+    claimPointer = e.pointerId;
+    claimLastPoint = { x: e.clientX, y: e.clientY };
+    selectClaimCell(e.clientX, e.clientY);
+    return;
+  }
+  if (claimSelection && pointers.size === 2) { claimPointer = null; claimLastPoint = null; }
+  if (pointers.size === 1 && e.button === 0 && !claimSelection && !moveMode && !state.hand) {
     const { clientX, clientY } = e;
     longPressTimer = setTimeout(() => {
       longPressTimer = null;
@@ -165,10 +177,20 @@ canvas.addEventListener('pointermove', (e) => {
   p.x = e.clientX; p.y = e.clientY;
   dragMoved += Math.abs(dx) + Math.abs(dy);
   if (dragMoved >= 10) cancelLongPress();
+  if (claimSelection && claimPointer === e.pointerId && pointers.size === 1) {
+    const steps = Math.max(1, Math.ceil(Math.hypot(e.clientX - claimLastPoint.x, e.clientY - claimLastPoint.y) / (TILE * cam.zoom / 3)));
+    for (let i = 1; i <= steps; i++) {
+      selectClaimCell(claimLastPoint.x + (e.clientX - claimLastPoint.x) * i / steps,
+        claimLastPoint.y + (e.clientY - claimLastPoint.y) * i / steps);
+    }
+    claimLastPoint = { x: e.clientX, y: e.clientY };
+    return;
+  }
   if (pointers.size === 1 && !longPressFired) {
     cam.x -= dx / cam.zoom;
     cam.y -= dy / cam.zoom;
   } else if (pointers.size === 2) {
+    if (claimSelection) { cam.x -= dx / (2 * cam.zoom); cam.y -= dy / (2 * cam.zoom); }
     const d = pointerDistance();
     if (pinchDist) setZoom(cam.zoom * d / pinchDist);
     pinchDist = d;
@@ -178,11 +200,13 @@ canvas.addEventListener('pointerup', (e) => {
   const wasSingle = pointers.size === 1;
   pointers.delete(e.pointerId);
   cancelLongPress();
+  if (claimPointer === e.pointerId) { claimPointer = null; claimLastPoint = null; canvas.style.cursor = 'grab'; return; }
+  if (claimSelection && e.button === 0) { canvas.style.cursor = 'grab'; return; }
   if (longPressFired) { longPressFired = false; canvas.style.cursor = 'grab'; return; }
   if (wasSingle && dragMoved < 10 && e.button === 0) onTap(e.clientX, e.clientY);
   canvas.style.cursor = 'grab';
 });
-canvas.addEventListener('pointercancel', (e) => { pointers.delete(e.pointerId); cancelLongPress(); longPressFired = false; });
+canvas.addEventListener('pointercancel', (e) => { pointers.delete(e.pointerId); cancelLongPress(); longPressFired = false; if (claimPointer === e.pointerId) { claimPointer = null; claimLastPoint = null; } });
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
   const before = toWorld(e.clientX, e.clientY);
@@ -219,6 +243,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.key.toLowerCase() === 'a') showArchive();
   else if (e.key.toLowerCase() === 's') showShop();
   else if (e.key === 'Escape') {
+    if (claimSelection) { cancelClaimMode(); e.preventDefault(); return; }
     if (moveMode) { cancelMove(); e.preventDefault(); return; }
     closeOverlay();
     if (selected) { selected = null; updatePanel(); }
@@ -248,6 +273,54 @@ function pointerDistance() {
 }
 function setZoom(z) { cam.zoom = Math.min(2.5, Math.max(0.04, z)); }
 
+function updateClaimPanel() {
+  const count = claimSelection?.length || 0;
+  $('territory-summary').textContent = `${count} Felder · ${count * TERRITORY_FIELD_COST} ${GOLD_ICON}`;
+  $('territory-confirm').disabled = !count || state.gold < count * TERRITORY_FIELD_COST;
+}
+
+function selectClaimCell(sx, sy) {
+  const { x, y } = toCell(sx, sy);
+  const selectedFields = new Set(claimSelection.map(field => `${field.x},${field.y}`));
+  if (!canClaimField(state, x, y, 'player', selectedFields)) return;
+  claimSelection.push({ x, y });
+  updateClaimPanel();
+}
+
+function cancelClaimMode() {
+  claimSelection = null;
+  claimPointer = null;
+  claimLastPoint = null;
+  $('territory-panel').hidden = true;
+  $('btn-territory').setAttribute('aria-pressed', 'false');
+}
+
+$('btn-territory').onclick = () => {
+  if (claimSelection) { cancelClaimMode(); return; }
+  syncBandits();
+  syncProduction();
+  if (!state.research.completed) { toast('Erforsche zuerst den Feldkauf'); return; }
+  if (state.hand || moveMode) { toast('Beende zuerst die Karten- oder Tile-Aktion'); return; }
+  selected = null;
+  updatePanel();
+  claimSelection = [];
+  $('territory-panel').hidden = false;
+  $('btn-territory').setAttribute('aria-pressed', 'true');
+  updateClaimPanel();
+  toast('Angrenzende Felder antippen oder darüber ziehen');
+};
+$('territory-cancel').onclick = cancelClaimMode;
+$('territory-confirm').onclick = () => {
+  syncBandits();
+  syncProduction();
+  if (!claimFields(state, claimSelection)) { toast('Kauf nicht möglich: Felder oder Gold haben sich geändert'); return; }
+  const count = claimSelection.length;
+  cancelClaimMode();
+  refreshTargets();
+  save();
+  toast(`${count} ${count === 1 ? 'Feld gekauft' : 'Felder gekauft'}`);
+};
+
 function onTap(sx, sy) {
   syncBandits();
   syncProduction();
@@ -260,7 +333,8 @@ function onTap(sx, sy) {
     const result = useJoker(state, c.x, c.y);
     if (!result) {
       const tile = tileAt(state, c.x, c.y);
-      toast(!inPlayerTerritory(state, c.x, c.y) ? 'Wähle ein Feld im eigenen Einflussgebiet' :
+      toast(state.hand === 'joker_gebiet' ? 'Wähle ein freies, seitlich angrenzendes Feld' :
+        !inPlayerTerritory(state, c.x, c.y) ? 'Wähle ein Feld im eigenen Einflussgebiet' :
         state.hand === 'joker_fruchtboden' ? (tile ? 'Wähle ein freies Feld' : 'Dieses Feld ist bereits fruchtbar') :
         tile?.type === 'banditen' ? 'Banditencamps sind gegen Joker geschützt' :
         state.hand === 'joker_schutz' ? (state.protectedFields[`${c.x},${c.y}`] ? 'Dieses Feld ist bereits dauerhaft geschützt' : 'Wähle ein Feld innerhalb des Spielfelds') :
@@ -273,7 +347,8 @@ function onTap(sx, sy) {
     if (result.kind === 'transformed') {
       toast(`${TILES[result.oldType].name} → ${TILES[result.tile.type].name}${result.cleared ? ` · ${result.cleared} Camps vertrieben` : ''}${lossText(result.losses)}`);
       flashPairs(result.pairs);
-    } else if (result.kind === 'protected') toast(`Feld (${result.x}, ${result.y}) dauerhaft vor Banditen geschützt`);
+    } else if (result.kind === 'territory') toast(`Feld (${result.x}, ${result.y}) gratis freigeschaltet`);
+    else if (result.kind === 'protected') toast(`Feld (${result.x}, ${result.y}) dauerhaft vor Banditen geschützt`);
     else if (result.kind === 'fertile') toast(`🌾 Fruchtbarer Boden bei (${result.x}, ${result.y}) erstellt`);
     else toast(`${TILES[result.tile.type].name} gelöscht${lossText(result.losses)}`);
     refreshTargets();
@@ -534,6 +609,7 @@ function updatePanel() {
       state.hand === 'joker_loeschen' ? 'Tile antippen, um es zu löschen' :
       state.hand === 'joker_verwandeln' ? 'Tile antippen, um es zufällig zu verwandeln' :
       state.hand === 'joker_schutz' ? 'Feld im eigenen Gebiet antippen, um es dauerhaft vor Banditen zu schützen' :
+      state.hand === 'joker_gebiet' ? 'Freies, seitlich angrenzendes Feld antippen: Es wird kostenlos freigeschaltet.' :
       state.hand === 'joker_fruchtboden' ? `Freies Feld antippen: Windmühlen darauf erzeugen ${FERTILE_BONUS * 100} % mehr Korn.` :
       TILES[state.hand] ? (availablePlacementSlots(state).length ? 'Karte auf ein freies Feld im eigenen Gebiet ziehen oder Feld antippen.' : 'Kein Feld frei. Karte zurück ins Deck legen.') : '';
     $('panel-info').innerHTML = `<b>${hand.icon} ${hand.name}</b><br>${message}`;
@@ -762,6 +838,7 @@ function lossText(losses = {}) {
 }
 
 function drawNextCard(index) {
+  if (claimSelection) cancelClaimMode();
   syncBandits();
   syncProduction();
   const card = drawCard(state, Date.now(), index);
@@ -934,7 +1011,7 @@ $('btn-new-game').onclick = () => {
   for (const size of WORLD_SIZES) {
     const option = document.createElement('option');
     option.value = size;
-    option.textContent = `${size}×${size}${size === 32 ? ' · Gebiete bis 16×16' : ' · Gebiete bis 32×32'}`;
+    option.textContent = `${size}×${size}`;
     sizes.appendChild(option);
   }
   sizes.value = String(DEFAULT_WORLD_SIZE);
@@ -946,6 +1023,7 @@ $('btn-new-game').onclick = () => {
   confirm.textContent = 'Neu starten';
   confirm.onclick = () => {
     const newGame = newState(Number(sizes.value));
+    cancelClaimMode();
     placeInitialBotCards(newGame);
     localStorage.setItem(SAVE_KEY, JSON.stringify(newGame));
     state = newGame;
@@ -1010,12 +1088,13 @@ function showDevMenu() {
   finishResearch.textContent = '🔬 Bot-Forschung abschließen';
   finishResearch.onclick = () => {
     syncProduction();
-    if (state.bot.research.endsAt == null) {
+    const active = [state.bot.research, state.bot.packResearch].find(research => research.endsAt != null);
+    if (!active) {
       updateDevStatus();
       toast('Keine Bot-Forschung aktiv');
       return;
     }
-    state.bot.research.endsAt = Date.now();
+    active.endsAt = Date.now();
     syncProduction();
     updateDevStatus();
     toast('🔬 Bot-Forschung abgeschlossen');
@@ -1069,8 +1148,8 @@ function updateDevStatus() {
     ? ` · benötigt: ${packPriority.needed.map(type => TILES[type].name).join(' oder ')} (${packPriority.missing}, davon ${packPriority.owned} im Vorrat)${packPriority.support?.length ? ` · weitere Zulieferer: ${packPriority.support.map(type => TILES[type].name).join(' oder ')}` : ''}`
     : '';
   const territoryStatus = territory.isFull ? 'voll' : territory.isNearlyFull ? 'fast voll' : 'Platz vorhanden';
-  const botResearch = bot.research.completed ? 'erforscht' : bot.research.endsAt != null
-    ? `läuft · ${formatTime(bot.research.endsAt - Date.now())}` : 'noch nicht begonnen';
+  const researchStatus = research => research.completed ? 'erforscht' : research.endsAt != null
+    ? `läuft · ${formatTime(research.endsAt - Date.now())}` : 'noch nicht begonnen';
   const lastTurn = bot.turnCount
     ? `${bot.lastTurnPlaced || 0} ${bot.lastTurnPlaced === 1 ? 'Tile' : 'Tiles'} gesetzt`
     : 'Noch keine Kartenplatzierung';
@@ -1078,9 +1157,9 @@ function updateDevStatus() {
     '🤖 Bot-Status',
     `Karten auf Vorrat: ${bot.deck.length} (${playableCards} platzierbar)`,
     `Joker im Vorrat: ${botJokers}`,
-    `Gebiet ${bot.size}×${bot.size}: ${territory.occupied}/${territory.capacity} belegt · ${territory.free} frei · ${territoryStatus}`,
+    `Gebiet: ${territory.occupied}/${territory.capacity} belegt · ${territory.free} frei · ${territoryStatus}`,
     `Wachtürme: ${botGuards.filter(isActiveGuard).length}/${botGuards.length} aktiv`,
-    `Bot-Forschung: ${botResearch}`,
+    `Bot-Forschung Feldkauf: ${researchStatus(bot.research)} · Joker-Pack: ${researchStatus(bot.packResearch)}`,
     `Bot-Herstellung: ${bot.crafting.length
       ? bot.crafting.map(job => `${PACKS[job.pack].name} · ${formatTime(job.endsAt - Date.now())}`).join(', ')
       : 'kein Auftrag'}`,
@@ -1255,9 +1334,11 @@ function showInventory() {
     const name = id === 'starthilfe' ? 'Starthilfe-Pack' : PACKS[id].name;
     const needed = state.pendingPacks?.[id]?.filter(card => card !== 'banditen_niete').length;
     const available = Math.max(0, DECK_CAPACITY - cardCount(state));
-    row.innerHTML = `<span>📦 ${name} ×${count}${needed > available ? `<br>Benötigt ${needed} freie Plätze, verfügbar: ${available}.` : ''}</span>`;
+    const locked = id === 'gebiet' && !state.packResearch.completed;
+    row.innerHTML = `<span>📦 ${name} ×${count}${locked ? '<br>Zuerst Gebiets-Joker-Pack erforschen.' : ''}${needed > available ? `<br>Benötigt ${needed} freie Plätze, verfügbar: ${available}.` : ''}</span>`;
     const btn = document.createElement('button');
     btn.textContent = 'Öffnen';
+    btn.disabled = locked;
     btn.onclick = () => {
       syncBandits();
       syncProduction();
@@ -1376,34 +1457,6 @@ function showShop() {
       body.appendChild(row);
     }
   }
-  const addExpansion = (size, cost) => {
-    const row = document.createElement('div');
-    row.className = 'pack';
-    const prerequisite = size === RESEARCHED_SIZE && state.influenceSize !== EXPANDED_SIZE;
-    row.innerHTML = `<span><b>Einflussgebiet erweitern</b> – ${size}×${size}${prerequisite ? '<br>Zuerst 16×16 kaufen.' : ''}</span>`;
-    const btn = document.createElement('button');
-    btn.dataset.expansion = size;
-    btn.textContent = costText(cost);
-    btn.disabled = prerequisite || state.gold < cost;
-    btn.onclick = () => {
-      syncBandits();
-      syncProduction();
-      if (!expandWorld(state)) { toast('Erweiterung nicht möglich'); return; }
-      refreshTargets();
-      save();
-      showShop();
-      toast('Einflussgebiet erweitert');
-    };
-    row.appendChild(btn);
-    body.appendChild(row);
-  };
-  if (state.influenceSize === START_SIZE) addExpansion(EXPANDED_SIZE, EXPANSION_COST);
-  if (maxInfluenceSize(state) >= RESEARCHED_SIZE && state.research.completed && state.influenceSize < RESEARCHED_SIZE) addExpansion(RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST);
-  if (state.influenceSize >= maxInfluenceSize(state)) {
-    const notice = document.createElement('p');
-    notice.textContent = 'Das Einflussgebiet ist auf die maximale Größe erweitert.';
-    body.appendChild(notice);
-  }
   updateShopView();
 }
 
@@ -1423,10 +1476,6 @@ function updateShopView() {
     button.textContent = offer.bought ? 'Ausverkauft' : `Kaufen · ${offer.price} ${GOLD_ICON}`;
     button.disabled = !sale.open || offer.bought || state.gold < offer.price || cardCount(state) >= DECK_CAPACITY;
   }
-  const first = document.querySelector(`[data-expansion="${EXPANDED_SIZE}"]`);
-  if (first) first.disabled = state.gold < EXPANSION_COST;
-  const second = document.querySelector(`[data-expansion="${RESEARCHED_SIZE}"]`);
-  if (second) second.disabled = state.influenceSize !== EXPANDED_SIZE || state.gold < RESEARCHED_EXPANSION_COST;
 }
 
 function formatTime(ms) {
@@ -1437,31 +1486,39 @@ function formatTime(ms) {
 function showResearch() {
   const body = openOverlay('Forschung', 'research');
   body.innerHTML = `<div class="workshop"><b>🔬 Forschungspunkte: <span id="research-points"></span></b><div id="research-rate" class="pack-chances"></div></div>
-    <div class="workshop"><b>🗺️ Einflussgebiet 32×32</b><div class="pack-chances">Schaltet die Erweiterung im Shop frei. Dafür muss zuerst 16×16 gekauft werden.</div>
-    <div id="research-status"></div><button id="research-start">Forschen · ${RESEARCH_COST} 🔬</button></div>`;
-  $('research-start').onclick = () => {
-    syncBandits();
-    syncProduction();
-    if (!startResearch(state)) { toast('Forschung nicht möglich'); updateResearchView(); return; }
-    save();
-    updateResearchView();
-    toast('Forschung gestartet');
-  };
+    <div class="workshop"><b>🗺️ Felder kaufen</b><div class="pack-chances">Schaltet den Kauf angrenzender Felder für ${TERRITORY_FIELD_COST} Gold pro Feld frei.</div>
+    <div id="research-status"></div><button id="research-start">Forschen · ${RESEARCH_COST} 🔬</button></div>
+    <div class="workshop"><b>📦 Gebiets-Joker-Pack</b><div class="pack-chances">Nach dem Feldkauf erforschbar; kann Gebiets-Joker und bestehende Joker enthalten.</div>
+    <div id="pack-research-status"></div><button id="pack-research-start">Forschen · ${RESEARCH_COST} 🔬</button></div>`;
+  for (const [id, start] of [['research-start', startResearch], ['pack-research-start', startPackResearch]]) {
+    $(id).onclick = () => {
+      syncBandits();
+      syncProduction();
+      if (!start(state)) { toast('Forschung nicht möglich'); updateResearchView(); return; }
+      save();
+      updateResearchView();
+      toast('Forschung gestartet');
+    };
+  }
   updateResearchView();
 }
 
 function updateResearchView() {
   if (overlayView !== 'research') return;
-  const { completed, endsAt } = state.research;
   $('research-points').textContent = fmt(state.resources.forschung);
   $('research-rate').textContent = `+${fmt(productionRates(state).forschung)} pro ${PRODUCTION_INTERVAL / 1000} Sekunden · Schulen brauchen benachbarte Häuser.`;
-  const unavailable = maxInfluenceSize(state) < RESEARCHED_SIZE;
-  $('research-status').textContent = unavailable ? 'Auf diesem Spielfeld sind Gebiete auf 16×16 begrenzt.' : completed ? '✅ Erforscht · im Shop verfügbar' :
-    endsAt != null ? `⏳ Forschung läuft · noch ${formatTime(endsAt - Date.now())}` :
-      `Dauer: ${formatTime(RESEARCH_DURATION)} · Kosten: ${RESEARCH_COST} 🔬`;
-  const button = $('research-start');
-  button.hidden = unavailable || completed || endsAt != null;
-  button.disabled = state.resources.forschung < RESEARCH_COST;
+  for (const [research, statusId, buttonId, unlocked] of [
+    [state.research, 'research-status', 'research-start', true],
+    [state.packResearch, 'pack-research-status', 'pack-research-start', state.research.completed],
+  ]) {
+    const { completed, endsAt } = research;
+    $(statusId).textContent = !unlocked ? 'Zuerst Feldkauf erforschen.' : completed ? '✅ Erforscht' :
+      endsAt != null ? `⏳ Forschung läuft · noch ${formatTime(endsAt - Date.now())}` :
+        `Dauer: ${formatTime(RESEARCH_DURATION)} · Kosten: ${RESEARCH_COST} 🔬`;
+    const button = $(buttonId);
+    button.hidden = !unlocked || completed || endsAt != null;
+    button.disabled = state.resources.forschung < RESEARCH_COST;
+  }
 }
 
 function updateJobIndicator(indicator, now = Date.now()) {
@@ -1638,9 +1695,10 @@ function showWorkshops() {
     head.className = 'pack-recipe-head';
     const info = document.createElement('div');
     const cost = Object.entries(pack.cost).map(([resource, amount]) => `${COST_ICONS[resource]} ${amount}`).join(' · ');
-    const valueLabel = id === 'joker' ? 'Joker' : 'Karten';
-    const extraLabel = id === 'joker' ? 'weiterer Joker' : 'weitere Karte';
-    info.innerHTML = `<b>${pack.name}</b> · ${cost} · ${formatTime(craftDuration(id))}<div class="pack-chances">2 ${valueLabel}; dritte Karte: ${pct(pack.extraChance)} ${extraLabel}${pack.hazardChance ? `, ${pct(pack.hazardChance)} Banditen-Niete` : ''}.</div>`;
+    const jokerPack = id === 'joker' || id === 'gebiet';
+    const valueLabel = jokerPack ? 'Joker' : 'Karten';
+    const extraLabel = jokerPack ? 'weiterer Joker' : 'weitere Karte';
+    info.innerHTML = `<b>${pack.name}</b> · ${cost} · ${formatTime(craftDuration(id))}<div class="pack-chances">2 ${valueLabel}; dritte Karte: ${pct(pack.extraChance)} ${extraLabel}${pack.hazardChance ? `, ${pct(pack.hazardChance)} Banditen-Niete` : ''}.${id === 'gebiet' && !state.packResearch.completed ? '<br>🔒 Zuerst Gebiets-Joker-Pack erforschen.' : ''}</div>`;
     const buttons = document.createElement('div');
     const button = document.createElement('button');
     button.textContent = 'Herstellen';
@@ -1657,7 +1715,7 @@ function showWorkshops() {
     head.append(info, buttons);
     row.appendChild(head);
     const chances = packChances(pack);
-    for (const [group, label] of [['value', `${id === 'joker' ? 'Joker' : 'Karten'} – Chance je Karte`]]) {
+    for (const [group, label] of [['value', `${jokerPack ? 'Joker' : 'Karten'} – Chance je Karte`]]) {
       const groupTitle = document.createElement('div');
       groupTitle.className = 'pack-chances';
       groupTitle.textContent = label;
@@ -1798,6 +1856,7 @@ const CARD_DESCRIPTIONS = {
   joker_freizug: 'Wirkt sofort beim Ziehen: Gibt 5 Freizüge. Jeder Zug – egal wie weit – oder jeder Tausch verbraucht dann einen Freizug statt Gold.',
   joker_quest: 'Wirkt sofort beim Ziehen: Schließt die aktuelle Quest mit ihrer Belohnung ab. Danach beginnt eine neue Quest.',
   joker_fruchtboden: `Verwandelt ein freies Feld im eigenen Gebiet dauerhaft in fruchtbaren Boden. Eine Windmühle darauf produziert ${FERTILE_BONUS * 100} % mehr Korn, auch im Notbetrieb.`,
+  joker_gebiet: 'Schaltet ein freies, seitlich an das eigene Gebiet angrenzendes Feld kostenlos frei.',
   banditen_niete: `Erscheint beim Öffnen eines Packs oder beim Kauf sofort als Banditencamp mit ${BANDIT_CHARGES} Aufladungen. Alte Deckkarten lösen bei Auswahl aus. Pro Banditen-Tick wird eine Aufladung verbraucht; danach verschwindet das Camp. Angrenzende Tiles sind unbeweglich.`,
 };
 
@@ -1809,7 +1868,7 @@ function catalogCategory(id) {
 
 function showCatalog() {
   const body = openOverlay('Karten-Browser', 'catalog');
-  body.innerHTML = '<p class="catalog-intro">Alle Karten und Landschafts-Tiles im Spiel. Tile-Karten erhalten beim Erhalt eine zufällige Seltenheit (Stärke 1–4); Joker und Nieten nicht. Gezogene Tiles können auf jedem freien Feld im eigenen Gebiet platziert und danach gegen Gold verschoben oder mit einem Nachbarn getauscht werden. Gras, Erde, Wasser und Berge entstehen auch bei der Erweiterung.</p>';
+  body.innerHTML = '<p class="catalog-intro">Alle Karten und Landschafts-Tiles im Spiel. Tile-Karten erhalten beim Erhalt eine zufällige Seltenheit (Stärke 1–4); Joker und Nieten nicht. Gezogene Tiles können auf jedem freien Feld im eigenen Gebiet platziert und danach gegen Gold verschoben oder mit einem Nachbarn getauscht werden.</p>';
   const ids = Object.keys(CARDS).filter(id => id !== 'banditen');
   for (const [category, label] of CATALOG_CATEGORIES) {
     const cards = ids.filter(id => catalogCategory(id) === category);
@@ -1825,7 +1884,7 @@ function showCatalog() {
       el.className = 'card catalog-card';
       el.innerHTML = `${cardArt(id)}<b class="card-name">${card.name}</b>` +
         `<span class="card-description">${CARD_DESCRIPTIONS[id]}</span>` +
-        `<span class="card-meta">Vorkommen: ${LAND_TYPES.includes(id) ? `Weltstart, Erweiterung, ${packs.join(', ')}` : packs.length ? packs.join(', ') : 'nur Start/Shop'}<br>Shop: ${Math.round(SHOP_PRICES[card.shopTier || card.rarity] * (1 - SHOP_DISCOUNT))} ${GOLD_ICON}</span>`;
+        `<span class="card-meta">Vorkommen: ${packs.length ? packs.join(', ') : 'nur Start/Shop'}<br>Shop: ${id === 'joker_gebiet' ? 'nicht erhältlich' : `${Math.round(SHOP_PRICES[card.shopTier || card.rarity] * (1 - SHOP_DISCOUNT))} ${GOLD_ICON}`}</span>`;
       body.appendChild(el);
     }
   }
@@ -2251,6 +2310,37 @@ function drawProductionClusters(tiles) {
   ctx.restore();
 }
 
+let outlineCache = null;
+let candidateCache = null;
+function territorySignature() {
+  return JSON.stringify([state.size, state.playerOrigin, state.influenceSize,
+    state.bot?.x, state.bot?.y, state.bot?.size, state.territory]);
+}
+
+function territoryOutlines() {
+  const signature = territorySignature();
+  if (outlineCache?.state === state && outlineCache.signature === signature) return outlineCache.outlines;
+  const outlines = { player: [], bot: [] };
+  for (const [owner, owns] of [['player', inPlayerTerritory], ['bot', inBotTerritory]]) {
+    for (const [x, y] of territoryCells(state, owner)) {
+      if (!owns(state, x, y - 1)) outlines[owner].push([x, y, x + 1, y]);
+      if (!owns(state, x + 1, y)) outlines[owner].push([x + 1, y, x + 1, y + 1]);
+      if (!owns(state, x, y + 1)) outlines[owner].push([x, y + 1, x + 1, y + 1]);
+      if (!owns(state, x - 1, y)) outlines[owner].push([x, y, x, y + 1]);
+    }
+  }
+  outlineCache = { state, signature, outlines };
+  return outlines;
+}
+
+function visibleClaimCandidates(selection) {
+  const signature = `${territorySignature()}|${[...selection].join('|')}|${Object.keys(state.tiles).join('|')}|${Object.keys(state.protectedFields).join('|')}|${Object.keys(state.fertileFields).join('|')}`;
+  if (candidateCache?.state !== state || candidateCache.signature !== signature) {
+    candidateCache = { state, signature, candidates: claimCandidates(state, 'player', selection) };
+  }
+  return candidateCache.candidates;
+}
+
 function draw() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (backgroundImage.complete && backgroundImage.naturalWidth) {
@@ -2296,7 +2386,7 @@ function draw() {
       ctx.textAlign = 'left'; ctx.textBaseline = 'top';
       ctx.fillText(supply && !supply.active ? `⚠${supply.count}/${supply.required}` : `×${partners}`, t.x * TILE + 6, t.y * TILE + 4);
     }
-    if (JOKERS[state.hand] && state.hand !== 'joker_fruchtboden' && inPlayerTerritory(state, t.x, t.y) && t.owner !== 'bot' && t.type !== 'banditen' &&
+    if (JOKERS[state.hand] && !['joker_fruchtboden', 'joker_gebiet'].includes(state.hand) && inPlayerTerritory(state, t.x, t.y) && t.owner !== 'bot' && t.type !== 'banditen' &&
         (state.hand === 'joker_schutz' ? !state.protectedFields[`${t.x},${t.y}`] :
           (state.hand !== 'joker_loeschen' || tiles.length > 1) && (t.type !== 'rathaus' || townHallCount > 1))) {
       ctx.strokeStyle = '#d39cff';
@@ -2332,6 +2422,21 @@ function draw() {
       ctx.strokeStyle = 'rgba(211,156,255,.7)';
       ctx.lineWidth = 2;
       ctx.strokeRect(x * TILE + 2, y * TILE + 2, TILE - 4, TILE - 4);
+    }
+  }
+
+  if (claimSelection || state.hand === 'joker_gebiet') {
+    const selection = new Set((claimSelection || []).map(field => `${field.x},${field.y}`));
+    for (const { x, y } of visibleClaimCandidates(selection)) {
+      ctx.fillStyle = 'rgba(255,215,90,.25)';
+      ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+      ctx.strokeStyle = 'rgba(255,230,130,.8)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x * TILE + 2, y * TILE + 2, TILE - 4, TILE - 4);
+    }
+    for (const field of claimSelection || []) {
+      ctx.fillStyle = 'rgba(255,195,40,.55)';
+      ctx.fillRect(field.x * TILE, field.y * TILE, TILE, TILE);
     }
   }
 
@@ -2516,12 +2621,16 @@ function draw() {
   if (showGrid && !moveMode && !TILES[state.hand]) drawGrid(origin);
   ctx.save();
   ctx.lineWidth = Math.max(4, 3 / cam.zoom);
-  ctx.strokeStyle = '#52c9ff';
-  const playerX = state.playerOrigin?.x ?? -state.influenceSize / 2;
-  const playerY = state.playerOrigin?.y ?? -state.influenceSize / 2;
-  ctx.strokeRect(playerX * TILE, playerY * TILE, state.influenceSize * TILE, state.influenceSize * TILE);
-  ctx.strokeStyle = '#ff7777';
-  ctx.strokeRect((state.bot.x - state.bot.size / 2) * TILE, (state.bot.y - state.bot.size / 2) * TILE, state.bot.size * TILE, state.bot.size * TILE);
+  const outlines = territoryOutlines();
+  for (const [owner, color] of [['player', '#52c9ff'], ['bot', '#ff7777']]) {
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    for (const [x1, y1, x2, y2] of outlines[owner]) {
+      ctx.moveTo(x1 * TILE, y1 * TILE);
+      ctx.lineTo(x2 * TILE, y2 * TILE);
+    }
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -2543,6 +2652,7 @@ setInterval(() => {
   updateWarehouse();
   updateShopView();
   updateResearchView();
+  if (claimSelection) updateClaimPanel();
   updateDevStatus();
   for (const indicator of document.querySelectorAll('.job-status')) updateJobIndicator(indicator);
 }, 1000);

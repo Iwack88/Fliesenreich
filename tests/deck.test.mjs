@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BANDIT_INTERVAL, BOT_GOALS, BOT_PACKS, BOT_TURN_INTERVAL, CARDS, DECK_CAPACITY, PACKS, SUPPLY_CHAINS, TILES } from '../src/config.js?v=52';
+import { BANDIT_INTERVAL, BOT_GOALS, BOT_PACKS, BOT_TURN_INTERVAL, CARDS, DECK_CAPACITY, PACKS, SUPPLY_CHAINS, TILES } from '../src/config.js?v=53';
 import { addTile, advanceBotTurn, botPackPriority, botProductionRates, buyShopCard, cardCount, canDeleteCard, deleteNextCard, drawCard, migrateState, newState as createState, openPack, placeInitialBotCards, returnHand, runBotTurn, updateBotProduction } from '../src/logic.js';
 
 function newState(...args) {
@@ -149,9 +149,11 @@ test('bot prioritizes missing production chains using only its own neighboring t
   delete s.tiles['58,57'];
   assert.deepEqual([botPackPriority(s).pack, botPackPriority(s).needed], ['humancity', ['schule']]);
   s.bot.research.endsAt = 1234;
-  assert.equal(botPackPriority(s).reason, 'ausgewogener Nachschub');
+  assert.equal(botPackPriority(s).resource, 'forschung');
   s.bot.research.endsAt = null;
   s.bot.research.completed = true;
+  assert.equal(botPackPriority(s).resource, 'forschung');
+  s.bot.packResearch.completed = true;
   assert.equal(botPackPriority(s).reason, 'ausgewogener Nachschub');
 });
 
