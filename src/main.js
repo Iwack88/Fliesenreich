@@ -1,5 +1,5 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_TURN_INTERVAL, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, FERTILE_BONUS, START_SIZE, DEFAULT_WORLD_SIZE, WORLD_SIZES, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=51';
-import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTerritoryStatus, botPackPriority, tileAt, worldOrigin, inPlayerTerritory, maxInfluenceSize, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, expandWorld, startResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=71';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_TURN_INTERVAL, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, FERTILE_BONUS, START_SIZE, DEFAULT_WORLD_SIZE, WORLD_SIZES, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=52';
+import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTerritoryStatus, botPackPriority, tileAt, worldOrigin, inPlayerTerritory, maxInfluenceSize, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, expandWorld, startResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=72';
 
 const SAVE_KEY = 'fliesenreich-save-v9';
 const TILE = 96;
@@ -1063,6 +1063,11 @@ function updateDevStatus() {
   const botGuards = Object.values(state.tiles).filter(tile => tile.owner === 'bot' && tile.type === 'wachturm');
   const territory = botTerritoryStatus(state);
   const packPriority = botPackPriority(state);
+  const packPlan = packPriority.pack ? PACKS[packPriority.pack].name :
+    packPriority.owned ? 'Benötigte Karte im Vorrat' : 'Kein passendes Bot-Pack';
+  const needed = packPriority.needed.length
+    ? ` · benötigt: ${packPriority.needed.map(type => TILES[type].name).join(' oder ')} (${packPriority.missing}, davon ${packPriority.owned} im Vorrat)${packPriority.support?.length ? ` · weitere Zulieferer: ${packPriority.support.map(type => TILES[type].name).join(' oder ')}` : ''}`
+    : '';
   const territoryStatus = territory.isFull ? 'voll' : territory.isNearlyFull ? 'fast voll' : 'Platz vorhanden';
   const botResearch = bot.research.completed ? 'erforscht' : bot.research.endsAt != null
     ? `läuft · ${formatTime(bot.research.endsAt - Date.now())}` : 'noch nicht begonnen';
@@ -1079,7 +1084,7 @@ function updateDevStatus() {
     `Bot-Herstellung: ${bot.crafting.length
       ? bot.crafting.map(job => `${PACKS[job.pack].name} · ${formatTime(job.endsAt - Date.now())}`).join(', ')
       : 'kein Auftrag'}`,
-    `Pack-Priorität: ${PACKS[packPriority.pack].name} · ${packPriority.reason}`,
+    `Pack-Priorität: ${packPlan} · ${packPriority.reason}${needed}`,
     `Nächste Runde: ${formatTime(BOT_TURN_INTERVAL - (bot.roundElapsed || 0))} · ${bot.roundPending ? 'Karten warten auf Platzierung' : 'keine Karten ausstehend'}`,
     `Letzte Kartenplatzierung (${bot.turnCount || 0}): ${lastTurn}`,
     ...resources.map(([name, amount]) => `${name}: ${fmt(amount)}`),

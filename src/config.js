@@ -79,6 +79,14 @@ export const SUPPLY_CHAINS = {
   schule: { supplier: 'haus', resource: 'forschung', required: 1, emergencyRate: 0 },
   eisenschmelze: { supplier: 'eisenmine', resource: 'eisen', emergencyRate: 0 },
 };
+export const BOT_GOALS = [
+  { resource: 'holz', name: 'Holz' },
+  { resource: 'korn', name: 'Korn' },
+  { resource: 'werkzeug', name: 'Werkzeuge' },
+  { resource: 'gold', name: 'Gold' },
+  { resource: 'forschung', name: 'Forschung', untilResearch: true },
+];
+export const BOT_PACKS = ['natur', 'basis', 'humancity'];
 export const MIN_SUPPLIERS = 2;
 export const SUPPLIER_OUTPUT = 2;
 export const EMERGENCY_RATE = 0.25;

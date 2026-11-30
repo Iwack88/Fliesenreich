@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BANDIT_INTERVAL, BOT_TURN_INTERVAL, DECK_CAPACITY, PACKS } from '../src/config.js';
+import { BANDIT_INTERVAL, BOT_GOALS, BOT_PACKS, BOT_TURN_INTERVAL, CARDS, DECK_CAPACITY, PACKS, SUPPLY_CHAINS, TILES } from '../src/config.js?v=52';
 import { addTile, advanceBotTurn, botPackPriority, botProductionRates, buyShopCard, cardCount, canDeleteCard, deleteNextCard, drawCard, migrateState, newState, openPack, placeInitialBotCards, returnHand, runBotTurn, updateBotProduction } from '../src/logic.js';
 
 function botEconomy(s) {
@@ -119,37 +119,151 @@ test('bot prioritizes missing production chains using only its own neighboring t
   placeInitialBotCards(s);
   botEconomy(s);
   s.bot.nextPack = 'natur';
-  assert.deepEqual(botPackPriority(s), { pack: 'natur', reason: 'ausgewogener Nachschub' });
+  assert.equal(botPackPriority(s).reason, 'ausgewogener Nachschub');
   delete s.tiles['53,53'];
   addTile(s, 'holzfaeller', 0, 0);
-  assert.deepEqual(botPackPriority(s), { pack: 'basis', reason: 'Holz-Produzent fehlt' });
+  assert.deepEqual([botPackPriority(s).pack, botPackPriority(s).needed], ['basis', ['holzfaeller']]);
   addTile(s, 'holzfaeller', 53, 53, 'common', 'bot');
   delete s.tiles['52,52'];
   addTile(s, 'wald', 52, 52);
-  assert.deepEqual(botPackPriority(s), { pack: 'natur', reason: 'Holz-Zulieferer fehlen' });
+  assert.deepEqual([botPackPriority(s).pack, botPackPriority(s).needed, botPackPriority(s).missing], ['natur', ['wald'], 1]);
   s.tiles['52,52'].owner = 'bot';
   delete s.tiles['57,53'];
-  assert.deepEqual(botPackPriority(s), { pack: 'basis', reason: 'Korn-Produzent fehlt' });
+  assert.deepEqual([botPackPriority(s).pack, botPackPriority(s).needed], ['basis', ['windmuehle']]);
   addTile(s, 'windmuehle', 57, 53, 'common', 'bot');
   delete s.tiles['56,52'];
-  assert.deepEqual(botPackPriority(s), { pack: 'natur', reason: 'Korn-Zulieferer fehlen' });
+  assert.deepEqual([botPackPriority(s).pack, botPackPriority(s).needed], ['natur', ['feld']]);
   addTile(s, 'feld', 56, 52, 'common', 'bot');
   delete s.tiles['53,56'];
-  assert.deepEqual(botPackPriority(s), { pack: 'basis', reason: 'Werkzeugproduktion ausbauen' });
+  assert.deepEqual([botPackPriority(s).pack, botPackPriority(s).needed], ['basis', ['werkzeugschmiede']]);
   addTile(s, 'werkzeugschmiede', 53, 56, 'common', 'bot');
   delete s.tiles['56,56'];
-  assert.deepEqual(botPackPriority(s), { pack: 'humancity', reason: 'Goldproduktion ausbauen' });
+  assert.deepEqual([botPackPriority(s).pack, botPackPriority(s).needed], ['humancity', ['haus']]);
   addTile(s, 'haus', 56, 56, 'common', 'bot');
   delete s.tiles['58,57'];
-  assert.deepEqual(botPackPriority(s), { pack: 'humancity', reason: 'Forschung ausbauen' });
+  assert.deepEqual([botPackPriority(s).pack, botPackPriority(s).needed], ['humancity', ['schule']]);
   s.bot.research.endsAt = 1234;
-  assert.deepEqual(botPackPriority(s), { pack: 'natur', reason: 'ausgewogener Nachschub' });
+  assert.equal(botPackPriority(s).reason, 'ausgewogener Nachschub');
   s.bot.research.endsAt = null;
   s.bot.research.completed = true;
-  assert.deepEqual(botPackPriority(s), { pack: 'natur', reason: 'ausgewogener Nachschub' });
+  assert.equal(botPackPriority(s).reason, 'ausgewogener Nachschub');
 });
 
-test('bot selects priority when affordable and falls back without spending unavailable resources', () => {
+test('bot uses required cards already in its deck before buying another pack', () => {
+  const s = newState();
+  placeInitialBotCards(s);
+  botEconomy(s);
+  delete s.tiles['52,52'];
+  s.bot.deck = ['wald'];
+  s.bot.deckRarities = ['common'];
+  s.bot.roundPending = true;
+  const priority = botPackPriority(s);
+  assert.deepEqual(priority.needed, ['wald']);
+  assert.equal(priority.owned, 1);
+  assert.equal(priority.pack, null);
+  assert.equal(runBotTurn(s, 1000), true);
+  assert.deepEqual(s.bot.deck, []);
+  assert.notEqual(botPackPriority(s).resource, 'holz');
+});
+
+test('bot places the goal card first when only one field remains', () => {
+  const s = newState();
+  s.bot.gold = 0;
+  for (let x = 52; x < 60; x++) for (let y = 52; y < 60; y++) {
+    if (!s.tiles[`${x},${y}`] && (x !== 52 || y !== 52)) addTile(s, 'gras', x, y, 'common', 'bot');
+  }
+  s.bot.deck = ['haus', 'holzfaeller'];
+  s.bot.deckRarities = ['common', 'common'];
+  s.bot.roundPending = true;
+  runBotTurn(s, 1000, { manageEconomy: false });
+  assert.equal(s.tiles['52,52'].type, 'holzfaeller');
+  assert.deepEqual(s.bot.deck, ['haus']);
+});
+
+test('bot recognizes new configured goals, chains and packs without planner changes', t => {
+  BOT_GOALS.push({ resource: 'tee', name: 'Tee' });
+  SUPPLY_CHAINS.teehaus = { supplier: 'teeplantage', resource: 'tee' };
+  TILES.teehaus = { name: 'Teehaus', rarity: 'common' };
+  TILES.teeplantage = { name: 'Teeplantage', rarity: 'common' };
+  CARDS.teehaus = TILES.teehaus;
+  CARDS.teeplantage = TILES.teeplantage;
+  t.after(() => {
+    BOT_GOALS.pop();
+    delete SUPPLY_CHAINS.teehaus;
+    delete TILES.teehaus;
+    delete TILES.teeplantage;
+    delete CARDS.teehaus;
+    delete CARDS.teeplantage;
+    const index = BOT_PACKS.indexOf('teepack');
+    if (index >= 0) BOT_PACKS.splice(index, 1);
+    delete PACKS.teepack;
+  });
+  const s = newState();
+  placeInitialBotCards(s);
+  botEconomy(s);
+  let plan = botPackPriority(s);
+  assert.equal(plan.resource, 'tee');
+  assert.deepEqual(plan.needed, ['teehaus']);
+  assert.deepEqual(plan.support, ['teeplantage']);
+  assert.equal(plan.pack, null);
+  assert.deepEqual(plan.choices, []);
+  assert.equal(runBotTurn(s, 1000), false);
+
+  PACKS.teepack = { name: 'Tee-Pack', weights: { teehaus: 1, teeplantage: 1 },
+    extraChance: 0.4, hazardChance: 0, cost: { holz: 5 }, duration: 1000 };
+  BOT_PACKS.push('teepack');
+  plan = botPackPriority(s);
+  assert.equal(plan.pack, 'teepack');
+  const before = s.bot.resources.holz;
+  assert.equal(runBotTurn(s, 1000), true);
+  assert.equal(s.bot.crafting[0].pack, 'teepack');
+  assert.equal(s.bot.resources.holz, before - 5);
+  s.bot.crafting = [];
+  s.bot.deck = ['teehaus'];
+  s.bot.deckRarities = ['common'];
+  assert.equal(botPackPriority(s).pack, null);
+  assert.equal(botPackPriority(s).owned, 1);
+  s.bot.deck = [];
+  s.bot.deckRarities = [];
+  addTile(s, 'teehaus', 59, 58, 'common', 'bot');
+  plan = botPackPriority(s);
+  assert.deepEqual(plan.needed, ['teeplantage']);
+  assert.equal(plan.missing, 2);
+  assert.equal(plan.pack, 'teepack');
+  addTile(s, 'gras', 58, 58, 'common', 'bot');
+  s.bot.deck = ['joker_verwandeln'];
+  s.bot.deckRarities = ['rare'];
+  assert.equal(runBotTurn(s, 2000), true);
+  assert.equal(s.tiles['58,58'].type, 'teeplantage');
+  assert.equal(botPackPriority(s).missing, 1);
+  addTile(s, 'teeplantage', 59, 59, 'common', 'bot');
+  assert.equal(botPackPriority(s).reason, 'ausgewogener Nachschub');
+});
+
+test('bot seeks a new producer when the existing one has no room for suppliers', () => {
+  const s = newState();
+  s.tiles = {};
+  addTile(s, 'holzfaeller', 55, 55, 'common', 'bot');
+  for (let x = 54; x <= 56; x++) for (let y = 54; y <= 56; y++) {
+    if (x !== 55 || y !== 55) addTile(s, 'gras', x, y, 'common', 'bot');
+  }
+  const plan = botPackPriority(s);
+  assert.equal(plan.reason, 'Holz: neuer Produzent benötigt');
+  assert.deepEqual(plan.needed, ['holzfaeller']);
+});
+
+test('bot chooses packs from the configured card probabilities', t => {
+  const s = newState();
+  placeInitialBotCards(s);
+  botEconomy(s);
+  delete s.tiles['53,53'];
+  assert.equal(botPackPriority(s).pack, 'basis');
+  PACKS.natur.weights.holzfaeller = 100;
+  t.after(() => { delete PACKS.natur.weights.holzfaeller; });
+  assert.equal(botPackPriority(s).pack, 'natur');
+});
+
+test('bot waits rather than buying an unrelated pack for a missing producer', () => {
   const s = newState();
   placeInitialBotCards(s);
   botEconomy(s);
@@ -164,8 +278,10 @@ test('bot selects priority when affordable and falls back without spending unava
   );
   s.bot.crafting = [];
   Object.assign(s.bot.resources, { holz: 30, korn: 25, werkzeug: 30 });
-  assert.equal(runBotTurn(s, 2000), true);
-  assert.equal(s.bot.crafting[0].pack, 'natur');
+  const resources = structuredClone(s.bot.resources);
+  assert.equal(runBotTurn(s, 2000), false);
+  assert.deepEqual(s.bot.crafting, []);
+  assert.deepEqual(s.bot.resources, resources);
 });
 
 test('bot uses the explorer pack when human city is needed but unaffordable', () => {
@@ -303,10 +419,10 @@ test('bot transforms a spare landscape tile only when it advances a missing prod
   const land = addTile(s, 'gras', 55, 55, 'common', 'bot');
   s.bot.deck = ['joker_verwandeln'];
   s.bot.deckRarities = ['rare'];
-  assert.equal(botPackPriority(s).reason, 'Holz-Produzent fehlt');
+  assert.equal(botPackPriority(s).reason, 'Holz: Produzent fehlt');
   assert.equal(runBotTurn(s), true);
   assert.equal(land.type, 'holzfaeller');
-  assert.equal(botPackPriority(s).reason, 'Holz-Zulieferer fehlen');
+  assert.equal(botPackPriority(s).reason, 'Holz: Zulieferer fehlen');
   assert.deepEqual(s.bot.deck, []);
 
   const blocked = newState();

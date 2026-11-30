@@ -1,4 +1,4 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, LAND_WEIGHTS, EXPANSION_LAND_TILES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, BOT_TURN_INTERVAL, BOT_TERRITORY_WARNING_RATIO, BOT_DIFFICULTIES, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, FERTILE_BONUS, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, WORLD_SIZES, BOT_START, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, DECK_CAPACITY, MAX_CRAFT_JOBS } from './config.js?v=51';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, LAND_WEIGHTS, EXPANSION_LAND_TILES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, BOT_TURN_INTERVAL, BOT_TERRITORY_WARNING_RATIO, BOT_DIFFICULTIES, BOT_GOALS, BOT_PACKS, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, FERTILE_BONUS, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, WORLD_SIZES, BOT_START, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, DECK_CAPACITY, MAX_CRAFT_JOBS } from './config.js?v=52';
 
 const key = (x, y) => `${x},${y}`;
 export const DIRS4 = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -614,7 +614,7 @@ export function placeInitialBotCards(s) {
   return true;
 }
 
-function botPlacementOptions(s, bot, cards, simulated, limit) {
+function botPlacementOptions(s, bot, cards, simulated, limit, preferredTypes = null) {
   const half = bot.size / 2;
   const occupied = new Set(simulated.map(tile => key(tile.x, tile.y)));
   const options = [];
@@ -633,6 +633,7 @@ function botPlacementOptions(s, bot, cards, simulated, limit) {
   for (let i = 0; i < cards.length; i++) {
     const { type, rarity } = cards[i];
     if (!TILES[type] || type === 'banditen' || type === 'rathaus') continue;
+    if (preferredTypes && !preferredTypes.includes(type)) continue;
     const chain = SUPPLY_CHAINS[type];
     for (let x = bot.x - half; x < bot.x + half; x++) for (let y = bot.y - half; y < bot.y + half; y++) {
       if (!inWorld(s, x, y) || tileAt(s, x, y) || occupied.has(key(x, y))) continue;
@@ -669,7 +670,10 @@ export function playBotCards(s) {
   let placed = 0;
   while (true) {
     const cards = bot.deck.map((type, index) => ({ type, rarity: bot.deckRarities[index] }));
-    const options = botPlacementOptions(s, bot, cards, [], difficulty.lookAhead > 0 ? 3 : 1);
+    const goal = botGoal(s);
+    const preferred = goal && [goal.needed, goal.support].find(types =>
+      types.some(type => cards.some(card => card.type === type)));
+    const options = botPlacementOptions(s, bot, cards, [], difficulty.lookAhead > 0 ? 3 : 1, preferred || null);
     if (!options.length) break;
     let best = options[0];
     if (difficulty.lookAhead > 0) {
@@ -735,39 +739,24 @@ function botJokerTarget(s, joker) {
       !partnersOf(s, tile).length);
   }
   if (joker === 'joker_verwandeln') {
-    const current = botPackPriority(s);
-    const ranks = {
-      'Holz-Produzent fehlt': 0,
-      'Holz-Zulieferer fehlen': 1,
-      'Korn-Produzent fehlt': 2,
-      'Korn-Zulieferer fehlen': 3,
-      'Werkzeugproduktion ausbauen': 4,
-      'Goldproduktion ausbauen': 5,
-      'Forschung ausbauen': 6,
-      'ausgewogener Nachschub': 7,
-    };
-    const replacements = {
-      'Holz-Produzent fehlt': ['holzfaeller'],
-      'Holz-Zulieferer fehlen': ['wald'],
-      'Korn-Produzent fehlt': ['windmuehle'],
-      'Korn-Zulieferer fehlen': ['feld'],
-      'Werkzeugproduktion ausbauen': ['werkzeugschmiede', 'workshop'],
-      'Goldproduktion ausbauen': ['haus', 'taverne'],
-      'Forschung ausbauen': ['haus', 'schule'],
-    }[current.reason] || [];
+    const current = botGoal(s);
+    if (!current || current.needed.some(type => bot.deck.includes(type))) return null;
     let best = null;
     for (const tile of Object.values(s.tiles)) {
       if (tile.owner !== 'bot' || !LAND_TYPES.includes(tile.type) ||
           hasTileProtection(tile) || isBanditAdjacent(s, tile)) continue;
-      for (const type of replacements) {
+      for (const type of current.needed) {
         if (type === tile.type) continue;
         const oldType = tile.type;
         tile.type = type;
-        const next = botPackPriority(s);
+        const next = botGoal(s);
         tile.type = oldType;
-        const rank = ranks[next.reason];
-        if (rank == null || rank <= ranks[current.reason]) continue;
-        if (!best || rank > best.rank) best = { tile, type, rank };
+        const index = next?.index ?? BOT_GOALS.length;
+        const progress = next?.progress ?? 0;
+        if (index < current.index || (index === current.index && progress <= current.progress)) continue;
+        if (!best || index > best.index || (index === best.index && progress > best.progress)) {
+          best = { tile, type, index, progress };
+        }
       }
     }
     return best;
@@ -820,41 +809,83 @@ function playBotJokers(s) {
   return used;
 }
 
-const BOT_PACKS = ['natur', 'basis', 'humancity'];
+function botGoal(s) {
+  const bot = s.bot;
+  if (!bot) return null;
+  const tiles = Object.values(s.tiles).filter(tile => tile.owner === 'bot');
+  for (const [index, goal] of BOT_GOALS.entries()) {
+    if (goal.untilResearch && (maxInfluenceSize(s) < RESEARCHED_SIZE ||
+        bot.research.completed || bot.research.endsAt != null)) continue;
+    const chains = Object.entries(SUPPLY_CHAINS).filter(([, chain]) => chain.resource === goal.resource);
+    if (!chains.length) throw new Error(`Keine Bot-Produktionskette für ${goal.resource} definiert`);
+    if (chains.some(([type, chain]) => !TILES[type] || !TILES[chain.supplier])) {
+      throw new Error(`Ungültige Bot-Produktionskette für ${goal.resource}`);
+    }
+    const producers = tiles.filter(tile => chains.some(([type]) => type === tile.type));
+    if (producers.some(tile => tileProductionForOwner(s, tile, 'bot').supply.active)) continue;
+    const half = bot.size / 2;
+    const options = producers.map(tile => {
+      const chain = SUPPLY_CHAINS[tile.type];
+      const count = suppliersOf(s, tile, chain).length;
+      const required = chain.required ?? MIN_SUPPLIERS;
+      const free = NEIGHBORS.filter(([dx, dy]) => {
+        const x = tile.x + dx, y = tile.y + dy;
+        return x >= bot.x - half && x < bot.x + half && y >= bot.y - half &&
+          y < bot.y + half && inWorld(s, x, y) && !tileAt(s, x, y);
+      }).length;
+      return { supplier: chain.supplier, count, required, free };
+    }).filter(option => option.count + option.free >= option.required)
+      .sort((a, b) => (a.required - a.count) - (b.required - b.count));
+    if (!options.length) {
+      const support = [...new Set(chains.filter(([, chain]) =>
+        tiles.filter(tile => tile.type === chain.supplier).length < (chain.required ?? MIN_SUPPLIERS))
+        .map(([, chain]) => chain.supplier))];
+      return { index, resource: goal.resource,
+        reason: `${goal.name}: ${producers.length ? 'neuer Produzent benötigt' : 'Produzent fehlt'}`,
+        needed: chains.map(([type]) => type), support, missing: 1, progress: 0 };
+    }
+    const best = options[0];
+    return { index, resource: goal.resource, reason: `${goal.name}: Zulieferer fehlen`,
+      needed: [...new Set(options.filter(option => option.required - option.count === best.required - best.count)
+        .map(option => option.supplier))],
+      support: [], missing: best.required - best.count, progress: 1 + best.count / best.required };
+  }
+  return null;
+}
+
+function botPacksFor(needed) {
+  return BOT_PACKS.map((id, index) => {
+    const pack = PACKS[id];
+    if (!pack) throw new Error(`Unbekanntes Bot-Pack: ${id}`);
+    packChances(pack);
+    const total = Object.values(pack.weights).reduce((sum, weight) => sum + weight, 0);
+    const weight = needed.reduce((sum, type) => sum + (pack.weights[type] || 0), 0);
+    const chance = total ? weight / total : 0;
+    return { id, index, chance: 1 - (1 - chance) ** 2 * (1 - pack.extraChance * chance) };
+  }).filter(pack => pack.chance > 0)
+    .sort((a, b) => b.chance - a.chance || a.index - b.index)
+    .map(pack => pack.id);
+}
 
 export function botPackPriority(s) {
   const bot = s.bot;
   if (!bot) return null;
-  const tiles = Object.values(s.tiles).filter(tile => tile.owner === 'bot');
-  for (const [producer, resource] of [['holzfaeller', 'Holz'], ['windmuehle', 'Korn']]) {
-    const producers = tiles.filter(tile => tile.type === producer);
-    if (!producers.length) return { pack: 'basis', reason: `${resource}-Produzent fehlt` };
-    if (!producers.some(tile => tileProductionForOwner(s, tile, 'bot').supply.active)) {
-      return { pack: 'natur', reason: `${resource}-Zulieferer fehlen` };
-    }
+  const goal = botGoal(s);
+  if (!goal) {
+    return { pack: bot.nextPack, reason: 'ausgewogener Nachschub', needed: [], owned: 0,
+      choices: [bot.nextPack, ...BOT_PACKS.filter(pack => pack !== bot.nextPack).reverse()] };
   }
-  const workshops = tiles.filter(tile => tile.type === 'workshop');
-  if (!workshops.some(tile => tileProductionForOwner(s, tile, 'bot').supply.active)) {
-    return { pack: 'basis', reason: 'Werkzeugproduktion ausbauen' };
-  }
-  const taverns = tiles.filter(tile => tile.type === 'taverne');
-  if (!taverns.some(tile => tileProductionForOwner(s, tile, 'bot').supply.active)) {
-    return { pack: 'humancity', reason: 'Goldproduktion ausbauen' };
-  }
-  const schools = tiles.filter(tile => tile.type === 'schule');
-  if (maxInfluenceSize(s) >= RESEARCHED_SIZE && !bot.research.completed && bot.research.endsAt == null &&
-      !schools.some(tile => tileProductionForOwner(s, tile, 'bot').supply.active)) {
-    return { pack: 'humancity', reason: 'Forschung ausbauen' };
-  }
-  return { pack: bot.nextPack, reason: 'ausgewogener Nachschub' };
+  const owned = bot.deck.filter(type => goal.needed.includes(type)).length;
+  const choices = botPacksFor([...new Set([...goal.needed, ...goal.support])]);
+  return { ...goal, owned, choices, pack: owned ? null : choices[0] ?? null };
 }
 
 function startBotPack(s, now) {
   const bot = s.bot;
   if (bot.crafting.length || bot.roundPending || !botTerritoryStatus(s).free) return false;
-  const priority = botPackPriority(s).pack;
-  const choices = [priority, ...BOT_PACKS.filter(pack => pack !== priority).reverse()];
-  for (const pack of choices) {
+  const priority = botPackPriority(s);
+  if (!priority.pack) return false;
+  for (const pack of priority.choices) {
     if (!queuePack(bot, pack, now)) continue;
     bot.nextPack = BOT_PACKS[(BOT_PACKS.indexOf(pack) + 1) % BOT_PACKS.length];
     return true;
