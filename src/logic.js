@@ -747,6 +747,13 @@ export function runBotTurn(s, now = Date.now(), { manageEconomy = true } = {}) {
     bot.roundPending = bot.deck.some(type => TILES[type] && type !== 'banditen' && type !== 'rathaus');
     changed = true;
   }
+  if (manageEconomy) {
+    for (const tile of Object.values(s.tiles)) {
+      if (tile.owner === 'bot' && tile.type === 'wachturm' && !isActiveGuard(tile) && activateGuard(s, tile)) {
+        changed = true;
+      }
+    }
+  }
   if (manageEconomy && startBotPack(s, now)) changed = true;
   return changed;
 }

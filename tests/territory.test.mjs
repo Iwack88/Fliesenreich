@@ -309,6 +309,48 @@ test('opponents do not provide production, storage or guard protection', () => {
   assert.equal(later.fortified, undefined);
 });
 
+test('bot activates its existing towers on an active turn without touching player towers', () => {
+  const s = newState();
+  placeInitialBotCards(s);
+  const tower = addTile(s, 'wachturm', 54, 54, 'common', 'bot');
+  const house = addTile(s, 'haus', 55, 55, 'common', 'bot');
+  const playerTile = addTile(s, 'feld', 53, 54);
+  const camp = addTile(s, 'banditen', 54, 53);
+  const distantCamp = addTile(s, 'banditen', 50, 50);
+  const playerTower = s.tiles['1,0'];
+  s.bot.roundPending = false;
+  assert.equal(runBotTurn(s, 1000, { manageEconomy: false }), false);
+  assert.equal(advanceBotTurn(s, BOT_TURN_INTERVAL - 1), false);
+  assert.equal(tower.guardActive, undefined);
+  assert.equal(advanceBotTurn(s, 1), true);
+  assert.equal(tower.guardActive, true);
+  assert.equal(house.fortified, true);
+  assert.equal(playerTile.fortified, undefined);
+  assert.equal(playerTower.guardActive, undefined);
+  assert.equal(s.tiles[`${camp.x},${camp.y}`], undefined);
+  assert.equal(s.tiles[`${distantCamp.x},${distantCamp.y}`], distantCamp);
+  const later = addTile(s, 'wald', 55, 54, 'common', 'bot');
+  assert.equal(later.fortified, true);
+  const loaded = JSON.parse(JSON.stringify(s));
+  migrateState(loaded);
+  assert.equal(loaded.tiles['54,54'].guardActive, true);
+  assert.equal(loaded.tiles['55,55'].fortified, true);
+  assert.equal(runBotTurn(loaded), false);
+});
+
+test('bot activates a newly placed tower in the same round', () => {
+  const s = newState();
+  placeInitialBotCards(s);
+  s.bot.deck = ['wachturm'];
+  s.bot.deckRarities = ['rare'];
+  s.bot.roundPending = true;
+  assert.equal(advanceBotTurn(s, BOT_TURN_INTERVAL), true);
+  const tower = Object.values(s.tiles).find(tile => tile.owner === 'bot' && tile.type === 'wachturm');
+  assert.equal(tower.rarity, 'rare');
+  assert.equal(tower.guardActive, true);
+  assert.equal(s.bot.lastTurnPlaced, 1);
+});
+
 test('bot production uses only its own tiles and advances in separate saved resources', () => {
   const s = newState();
   placeInitialBotCards(s);
