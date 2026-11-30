@@ -48,6 +48,7 @@ export function newState() {
   s.bot.resources = { ...START_RESOURCES };
   s.bot.deck = [...s.deck];
   s.bot.deckRarities = [...s.deckRarities];
+  s.bot.productionAt = s.productionAt;
   s.shop = { elapsed: 0, round: 0, offers: [] };
   refreshShop(s);
   s.protectedFields = {};
@@ -146,6 +147,9 @@ export function migrateState(s, now = Date.now()) {
   if (s.bot) {
     if (s.bot.gold == null) { s.bot.gold = START_GOLD; changed = true; }
     if (!s.bot.resources) { s.bot.resources = { ...START_RESOURCES }; changed = true; }
+    for (const [id, amount] of Object.entries(START_RESOURCES)) {
+      if (s.bot.resources[id] == null) { s.bot.resources[id] = amount; changed = true; }
+    }
     if (!Array.isArray(s.bot.deck)) {
       s.bot.deck = Object.entries(START_DECK).flatMap(([id, n]) => Array(n).fill(id));
       changed = true;
@@ -154,6 +158,7 @@ export function migrateState(s, now = Date.now()) {
       s.bot.deckRarities = s.bot.deck.map(baseRarity);
       changed = true;
     }
+    if (s.bot.productionAt == null) { s.bot.productionAt = now; changed = true; }
   }
   if (!s.protectedFields) {
     s.protectedFields = {};
@@ -740,10 +745,10 @@ function suppliersOf(s, tile, chain) {
   return NEIGHBORS.map(([dx, dy]) => s.tiles[key(tile.x + dx, tile.y + dy)]).filter(o => o?.type === chain.supplier && sameOwner(tile, o));
 }
 
-export function tileProduction(s, tile) {
+function tileProductionForOwner(s, tile, owner) {
   const base = { holz: 0, korn: 0, gold: 0, werkzeug: 0, forschung: 0, eisen: 0, waffen: 0 };
   const bonus = { holz: 0, korn: 0, gold: 0, werkzeug: 0, forschung: 0, eisen: 0, waffen: 0 };
-  if (tile.owner === 'bot') return { base, bonus };
+  if ((tile.owner || 'player') !== owner) return { base, bonus };
   const chain = SUPPLY_CHAINS[tile.type];
   if (chain) {
     const suppliers = suppliersOf(s, tile, chain);
@@ -756,7 +761,7 @@ export function tileProduction(s, tile) {
     } else {
       base[chain.resource] = SUPPLIER_OUTPUT * strength * required * (chain.emergencyRate ?? EMERGENCY_RATE);
     }
-    const soilBonus = tile.type === 'windmuehle' && s.fertileFields?.[key(tile.x, tile.y)]
+    const soilBonus = owner === 'player' && tile.type === 'windmuehle' && s.fertileFields?.[key(tile.x, tile.y)]
       ? (base.korn + bonus.korn) * FERTILE_BONUS : 0;
     bonus.korn += soilBonus;
     return { base, bonus, supply: { supplier: chain.supplier, count: suppliers.length, required, active }, ...(soilBonus ? { soilBonus } : {}) };
@@ -768,6 +773,10 @@ export function tileProduction(s, tile) {
   }
   if (tile.type === 'waffenschmiede') base.waffen = tileStrength(tile);
   return { base, bonus };
+}
+
+export function tileProduction(s, tile) {
+  return tileProductionForOwner(s, tile, 'player');
 }
 
 export function productionClusters(s) {
@@ -805,11 +814,11 @@ export function productionClusters(s) {
   return clusters;
 }
 
-export function productionRates(s) {
+function productionRatesForOwner(s, owner) {
   const rates = { holz: 0, korn: 0, gold: 0, werkzeug: 0, forschung: 0, eisen: 0, waffen: 0 };
   for (const tile of Object.values(s.tiles)) {
-    if (tile.owner === 'bot') continue;
-    const { base, bonus } = tileProduction(s, tile);
+    if ((tile.owner || 'player') !== owner) continue;
+    const { base, bonus } = tileProductionForOwner(s, tile, owner);
     rates.holz += base.holz + bonus.holz;
     rates.korn += base.korn + bonus.korn;
     rates.werkzeug += base.werkzeug + bonus.werkzeug;
@@ -821,14 +830,30 @@ export function productionRates(s) {
   return rates;
 }
 
-export function storageCapacity(s) {
+export function productionRates(s) {
+  return productionRatesForOwner(s, 'player');
+}
+
+function storageCapacityForOwner(s, owner) {
   const caps = { ...BASE_CAPACITY };
   for (const tile of Object.values(s.tiles)) {
-    if (tile.owner === 'bot') continue;
+    if ((tile.owner || 'player') !== owner) continue;
     const resource = TILES[tile.type].storage;
     if (resource) caps[resource] += STORAGE_BONUS * tileStrength(tile);
   }
   return caps;
+}
+
+export function storageCapacity(s) {
+  return storageCapacityForOwner(s, 'player');
+}
+
+export function botProductionRates(s) {
+  return productionRatesForOwner(s, 'bot');
+}
+
+export function botStorageCapacity(s) {
+  return storageCapacityForOwner(s, 'bot');
 }
 
 export function productionWorkStatuses(s) {
@@ -917,6 +942,46 @@ export function updateProduction(s, now = Date.now()) {
     changed = true;
   }
   return changed;
+}
+
+export function updateBotProduction(s, now = Date.now()) {
+  const bot = s.bot;
+  if (!bot) return false;
+  let changed = false;
+  if (now < bot.productionAt) {
+    bot.productionAt = now;
+    changed = true;
+  }
+  const ticks = Math.floor((now - bot.productionAt) / PRODUCTION_INTERVAL);
+  if (!ticks) return changed;
+  const rates = botProductionRates(s);
+  const caps = botStorageCapacity(s);
+  for (const id of ['holz', 'korn', 'werkzeug']) {
+    bot.resources[id] = Math.max(bot.resources[id], Math.min(caps[id], bot.resources[id] + rates[id] * ticks));
+  }
+  if (rates.eisen || rates.waffen) {
+    let iron = bot.resources.eisen ?? 0, weapons = bot.resources.waffen ?? 0;
+    let remaining = ticks;
+    while (remaining > 0) {
+      const nextIron = Math.max(iron, Math.min(caps.eisen, iron + rates.eisen));
+      const made = Math.min(rates.waffen, Math.floor(nextIron / WEAPON_IRON_COST), Math.max(0, caps.waffen - weapons));
+      const afterIron = nextIron - made * WEAPON_IRON_COST;
+      weapons += made;
+      remaining--;
+      if (afterIron === iron && made === 0) break;
+      iron = afterIron;
+      if (weapons >= caps.waffen || !rates.waffen) {
+        iron = Math.max(iron, Math.min(caps.eisen, iron + rates.eisen * remaining));
+        break;
+      }
+    }
+    bot.resources.eisen = iron;
+    bot.resources.waffen = weapons;
+  }
+  bot.resources.forschung += rates.forschung * ticks;
+  bot.gold = Math.max(bot.gold, Math.min(caps.gold, bot.gold + rates.gold * ticks));
+  bot.productionAt += ticks * PRODUCTION_INTERVAL;
+  return true;
 }
 
 export function craftDuration(packId) {

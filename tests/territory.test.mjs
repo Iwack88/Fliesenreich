@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { START_DECK, START_GOLD, START_RESOURCES } from '../src/config.js';
-import { activateGuard, addTile, drawCard, expandWorld, inPlayerTerritory, migrateState, moveOptions, moveTile, newState, partnersOf, placeHand, placeInitialBotCards, planBandits, productionRates, storageCapacity, tileProduction, useJoker, worldOrigin } from '../src/logic.js';
+import { PRODUCTION_INTERVAL, START_DECK, START_GOLD, START_RESOURCES } from '../src/config.js';
+import { activateGuard, addTile, botProductionRates, botStorageCapacity, drawCard, expandWorld, inPlayerTerritory, migrateState, moveOptions, moveTile, newState, partnersOf, placeHand, placeInitialBotCards, planBandits, productionRates, storageCapacity, tileProduction, updateBotProduction, useJoker, worldOrigin } from '../src/logic.js';
 
 test('new world has separate 8×8 territories on a 64×64 map', () => {
   const s = newState();
@@ -111,6 +111,53 @@ test('opponents do not provide production, storage or guard protection', () => {
   assert.equal(field.fortified, undefined);
   const later = addTile(s, 'feld', 2, 2, 'common', 'bot');
   assert.equal(later.fortified, undefined);
+});
+
+test('bot production uses only its own tiles and advances in separate saved resources', () => {
+  const s = newState();
+  placeInitialBotCards(s);
+  const botRates = botProductionRates(s);
+  assert.ok(botRates.holz >= 4);
+  assert.ok(botRates.korn >= 4);
+  assert.equal(botRates.gold, 1);
+  assert.equal(botRates.werkzeug, 1);
+  assert.deepEqual(productionRates(s), {
+    holz: 0, korn: 0, gold: 1, werkzeug: 1, forschung: 0, eisen: 0, waffen: 0,
+  });
+  const player = { gold: s.gold, resources: structuredClone(s.resources) };
+  const initialAt = s.bot.productionAt;
+  assert.equal(updateBotProduction(s, initialAt + PRODUCTION_INTERVAL * 1.5), true);
+  assert.equal(s.bot.productionAt, initialAt + PRODUCTION_INTERVAL);
+  assert.equal(s.bot.gold, 101);
+  assert.equal(s.bot.resources.holz, START_RESOURCES.holz + botRates.holz);
+  assert.equal(s.bot.resources.korn, START_RESOURCES.korn + botRates.korn);
+  assert.equal(s.bot.resources.werkzeug, 31);
+  assert.deepEqual({ gold: s.gold, resources: s.resources }, player);
+  const loaded = JSON.parse(JSON.stringify(s));
+  assert.equal(updateBotProduction(loaded, initialAt + PRODUCTION_INTERVAL * 2), true);
+  assert.equal(loaded.bot.resources.holz, START_RESOURCES.holz + botRates.holz * 2);
+  assert.equal(loaded.bot.gold, 102);
+  assert.deepEqual(s.bot.resources, {
+    ...START_RESOURCES,
+    holz: START_RESOURCES.holz + botRates.holz,
+    korn: START_RESOURCES.korn + botRates.korn,
+    werkzeug: START_RESOURCES.werkzeug + 1,
+  });
+});
+
+test('bot storage limits apply only to bot holdings', () => {
+  const s = newState();
+  placeInitialBotCards(s);
+  addTile(s, 'goldlager', s.bot.x + 2, s.bot.y, 'epic', 'bot');
+  s.bot.gold = 499;
+  s.gold = 300;
+  s.bot.resources.holz = 98;
+  assert.equal(botStorageCapacity(s).gold, 500);
+  assert.equal(updateBotProduction(s, s.bot.productionAt + PRODUCTION_INTERVAL), true);
+  assert.equal(s.bot.gold, 500);
+  assert.equal(s.bot.resources.holz, 100);
+  assert.equal(s.gold, 300);
+  assert.equal(storageCapacity(s).gold, 300);
 });
 
 test('expansion grows from the corner and preserves the original territory', () => {
