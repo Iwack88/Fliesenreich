@@ -1,12 +1,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BOT_TURN_INTERVAL, DECK_CAPACITY, PACKS } from '../src/config.js';
-import { addTile, advanceBotTurn, buyShopCard, cardCount, canDeleteCard, deleteNextCard, drawCard, migrateState, newState, openPack, placeInitialBotCards, returnHand, runBotTurn, updateBotProduction } from '../src/logic.js';
+import { addTile, advanceBotTurn, botPackPriority, buyShopCard, cardCount, canDeleteCard, deleteNextCard, drawCard, migrateState, newState, openPack, placeInitialBotCards, returnHand, runBotTurn, updateBotProduction } from '../src/logic.js';
+
+function botEconomy(s) {
+  s.tiles = {};
+  for (const [type, x, y] of [
+    ['holzfaeller', 53, 53], ['wald', 52, 52], ['wald', 53, 52],
+    ['windmuehle', 57, 53], ['feld', 56, 52], ['feld', 57, 52],
+    ['workshop', 53, 57], ['werkzeugschmiede', 52, 56], ['werkzeugschmiede', 53, 56],
+    ['taverne', 57, 57], ['haus', 56, 56], ['haus', 57, 56], ['schule', 58, 57],
+  ]) addTile(s, type, x, y, 'common', 'bot');
+}
 
 test('bot starts one affordable pack in its active round using only its resources', () => {
   const s = newState();
   placeInitialBotCards(s);
-  Object.assign(s.bot.resources, { holz: 100, korn: 100, werkzeug: 100 });
+  Object.assign(s.bot.resources, { holz: 30, korn: 25, werkzeug: 30 });
   const player = structuredClone({ ...s, bot: null });
   assert.equal(runBotTurn(s, 1000, { manageEconomy: false }), false);
   assert.equal(advanceBotTurn(s, BOT_TURN_INTERVAL - 1), false);
@@ -18,9 +28,9 @@ test('bot starts one affordable pack in its active round using only its resource
   assert.equal(job.pack, 'natur');
   assert.equal(job.duration, PACKS.natur.duration);
   assert.ok(job.endsAt >= before + job.duration);
-  assert.equal(s.bot.resources.holz, 70);
-  assert.equal(s.bot.resources.korn, 75);
-  assert.equal(s.bot.resources.werkzeug, 70);
+  assert.equal(s.bot.resources.holz, 0);
+  assert.equal(s.bot.resources.korn, 0);
+  assert.equal(s.bot.resources.werkzeug, 0);
   assert.equal(runBotTurn(s), false);
   assert.deepEqual({ ...s, bot: null }, player);
 });
@@ -28,7 +38,7 @@ test('bot starts one affordable pack in its active round using only its resource
 test('bot pack finishes offline once without a production tick or affecting the player', t => {
   const s = newState();
   placeInitialBotCards(s);
-  Object.assign(s.bot.resources, { holz: 100, korn: 100, werkzeug: 100 });
+  Object.assign(s.bot.resources, { holz: 30, korn: 25, werkzeug: 30 });
   runBotTurn(s, 1000);
   const end = s.bot.crafting[0].endsAt;
   s.bot.productionAt = end - 1;
@@ -56,9 +66,10 @@ test('bot pack finishes offline once without a production tick or affecting the 
   assert.deepEqual(finished.bot.deck, []);
 });
 
-test('bot alternates affordable pack types and keeps unplayable joker cards', t => {
+test('bot rotates packs when production chains are active and retains unplayable jokers', t => {
   const s = newState();
   placeInitialBotCards(s);
+  botEconomy(s);
   t.mock.method(Math, 'random', () => 0);
   let now = s.bot.productionAt;
   for (const pack of ['natur', 'basis', 'humancity', 'natur']) {
@@ -82,6 +93,74 @@ test('bot alternates affordable pack types and keeps unplayable joker cards', t 
   updateBotProduction(s, now + PACKS.humancity.duration);
   assert.deepEqual(s.bot.deck, ['joker_banditenschwaeche', 'joker_banditenschwaeche']);
   assert.equal(s.bot.roundPending, false);
+});
+
+test('bot prioritizes missing production chains using only its own neighboring tiles', () => {
+  const s = newState();
+  placeInitialBotCards(s);
+  botEconomy(s);
+  s.bot.nextPack = 'natur';
+  assert.deepEqual(botPackPriority(s), { pack: 'natur', reason: 'ausgewogener Nachschub' });
+  delete s.tiles['53,53'];
+  addTile(s, 'holzfaeller', 0, 0);
+  assert.deepEqual(botPackPriority(s), { pack: 'basis', reason: 'Holz-Produzent fehlt' });
+  addTile(s, 'holzfaeller', 53, 53, 'common', 'bot');
+  delete s.tiles['52,52'];
+  addTile(s, 'wald', 52, 52);
+  assert.deepEqual(botPackPriority(s), { pack: 'natur', reason: 'Holz-Zulieferer fehlen' });
+  s.tiles['52,52'].owner = 'bot';
+  delete s.tiles['57,53'];
+  assert.deepEqual(botPackPriority(s), { pack: 'basis', reason: 'Korn-Produzent fehlt' });
+  addTile(s, 'windmuehle', 57, 53, 'common', 'bot');
+  delete s.tiles['56,52'];
+  assert.deepEqual(botPackPriority(s), { pack: 'natur', reason: 'Korn-Zulieferer fehlen' });
+  addTile(s, 'feld', 56, 52, 'common', 'bot');
+  delete s.tiles['53,56'];
+  assert.deepEqual(botPackPriority(s), { pack: 'basis', reason: 'Werkzeugproduktion ausbauen' });
+  addTile(s, 'werkzeugschmiede', 53, 56, 'common', 'bot');
+  delete s.tiles['56,56'];
+  assert.deepEqual(botPackPriority(s), { pack: 'humancity', reason: 'Goldproduktion ausbauen' });
+  addTile(s, 'haus', 56, 56, 'common', 'bot');
+  delete s.tiles['58,57'];
+  assert.deepEqual(botPackPriority(s), { pack: 'humancity', reason: 'Forschung ausbauen' });
+  s.bot.research.endsAt = 1234;
+  assert.deepEqual(botPackPriority(s), { pack: 'natur', reason: 'ausgewogener Nachschub' });
+  s.bot.research.endsAt = null;
+  s.bot.research.completed = true;
+  assert.deepEqual(botPackPriority(s), { pack: 'natur', reason: 'ausgewogener Nachschub' });
+});
+
+test('bot selects priority when affordable and falls back without spending unavailable resources', () => {
+  const s = newState();
+  placeInitialBotCards(s);
+  botEconomy(s);
+  delete s.tiles['53,53'];
+  s.bot.nextPack = 'humancity';
+  Object.assign(s.bot.resources, { holz: 100, korn: 100, werkzeug: 100 });
+  assert.equal(runBotTurn(s, 1000), true);
+  assert.equal(s.bot.crafting[0].pack, 'basis');
+  assert.deepEqual(
+    { holz: s.bot.resources.holz, korn: s.bot.resources.korn, werkzeug: s.bot.resources.werkzeug },
+    { holz: 45, korn: 55, werkzeug: 50 },
+  );
+  s.bot.crafting = [];
+  Object.assign(s.bot.resources, { holz: 30, korn: 25, werkzeug: 30 });
+  assert.equal(runBotTurn(s, 2000), true);
+  assert.equal(s.bot.crafting[0].pack, 'natur');
+});
+
+test('bot uses the explorer pack when human city is needed but unaffordable', () => {
+  const s = newState();
+  placeInitialBotCards(s);
+  botEconomy(s);
+  delete s.tiles['57,57'];
+  Object.assign(s.bot.resources, { holz: 55, korn: 45, werkzeug: 50 });
+  assert.equal(botPackPriority(s).pack, 'humancity');
+  assert.equal(runBotTurn(s, 1000), true);
+  assert.equal(s.bot.crafting[0].pack, 'basis');
+  assert.equal(s.bot.resources.holz, 0);
+  assert.equal(s.bot.resources.korn, 0);
+  assert.equal(s.bot.resources.werkzeug, 0);
 });
 
 test('bot refuses unaffordable or space-blocked packs and falls back to an affordable pack', () => {

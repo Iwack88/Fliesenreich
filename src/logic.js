@@ -687,15 +687,41 @@ export function playBotCards(s) {
 
 const BOT_PACKS = ['natur', 'basis', 'humancity'];
 
+export function botPackPriority(s) {
+  const bot = s.bot;
+  if (!bot) return null;
+  const tiles = Object.values(s.tiles).filter(tile => tile.owner === 'bot');
+  for (const [producer, resource] of [['holzfaeller', 'Holz'], ['windmuehle', 'Korn']]) {
+    const producers = tiles.filter(tile => tile.type === producer);
+    if (!producers.length) return { pack: 'basis', reason: `${resource}-Produzent fehlt` };
+    if (!producers.some(tile => tileProductionForOwner(s, tile, 'bot').supply.active)) {
+      return { pack: 'natur', reason: `${resource}-Zulieferer fehlen` };
+    }
+  }
+  const workshops = tiles.filter(tile => tile.type === 'workshop');
+  if (!workshops.some(tile => tileProductionForOwner(s, tile, 'bot').supply.active)) {
+    return { pack: 'basis', reason: 'Werkzeugproduktion ausbauen' };
+  }
+  const taverns = tiles.filter(tile => tile.type === 'taverne');
+  if (!taverns.some(tile => tileProductionForOwner(s, tile, 'bot').supply.active)) {
+    return { pack: 'humancity', reason: 'Goldproduktion ausbauen' };
+  }
+  const schools = tiles.filter(tile => tile.type === 'schule');
+  if (!bot.research.completed && bot.research.endsAt == null &&
+      !schools.some(tile => tileProductionForOwner(s, tile, 'bot').supply.active)) {
+    return { pack: 'humancity', reason: 'Forschung ausbauen' };
+  }
+  return { pack: bot.nextPack, reason: 'ausgewogener Nachschub' };
+}
+
 function startBotPack(s, now) {
   const bot = s.bot;
   if (bot.crafting.length || bot.roundPending || !botTerritoryStatus(s).free) return false;
-  const first = BOT_PACKS.indexOf(bot.nextPack);
-  for (let offset = 0; offset < BOT_PACKS.length; offset++) {
-    const index = (first + offset) % BOT_PACKS.length;
-    const pack = BOT_PACKS[index];
+  const priority = botPackPriority(s).pack;
+  const choices = [priority, ...BOT_PACKS.filter(pack => pack !== priority).reverse()];
+  for (const pack of choices) {
     if (!queuePack(bot, pack, now)) continue;
-    bot.nextPack = BOT_PACKS[(index + 1) % BOT_PACKS.length];
+    bot.nextPack = BOT_PACKS[(BOT_PACKS.indexOf(pack) + 1) % BOT_PACKS.length];
     return true;
   }
   return false;
