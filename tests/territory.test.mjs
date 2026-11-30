@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BOT_TURN_INTERVAL, EXPANSION_COST, PRODUCTION_INTERVAL, RESEARCH_COST, RESEARCH_DURATION, RESEARCHED_EXPANSION_COST, START_DECK, START_GOLD, START_RESOURCES } from '../src/config.js';
-import { activateGuard, addTile, advanceBotTurn, botProductionRates, botStorageCapacity, botTerritoryStatus, drawCard, expandWorld, inPlayerTerritory, migrateState, moveOptions, moveTile, newState, pairValue, partnersOf, placeHand, placeInitialBotCards, playBotCards, planBandits, productionRates, runBotTurn, setBotDifficulty, storageCapacity, tileProduction, updateBotProduction, useJoker, worldOrigin } from '../src/logic.js';
+import { activateGuard, addTile, advanceBotTurn, botProductionRates, botStorageCapacity, botTerritoryStatus, drawCard, expandWorld, inPlayerTerritory, migrateState, moveOptions, moveTile, newState, pairValue, partnersOf, placeHand, placeInitialBotCards, playBotCards, planBandits, productionRates, runBotTurn, setBotDifficulty, startResearch, storageCapacity, tileProduction, updateBotProduction, useJoker, worldOrigin } from '../src/logic.js';
 
 function fillBotTo(s, count) {
   const half = s.bot.size / 2;
@@ -27,6 +27,61 @@ test('new world has separate 8×8 territories on a 64×64 map', () => {
   assert.equal(inPlayerTerritory(s, s.bot.x, s.bot.y), false);
   assert.equal(productionRates(s).gold, 1);
   assert.equal(productionRates(s).werkzeug, 1);
+});
+
+test('32×32 world keeps both 16×16 territories separate in either expansion order', () => {
+  for (const botFirst of [true, false]) {
+    const s = newState(32);
+    placeInitialBotCards(s);
+    assert.deepEqual(worldOrigin(s), { x: -4, y: -4 });
+    assert.deepEqual([s.bot.x, s.bot.y, s.bot.size], [24, 24, 8]);
+    assert.equal(botTerritoryStatus(s).capacity, 64);
+    const original = structuredClone(s.tiles);
+    const botGold = s.bot.gold;
+    s.gold = 300;
+    s.bot.resources.forschung = RESEARCH_COST;
+    s.resources.forschung = RESEARCH_COST;
+    assert.equal(startResearch(s, 1000), false);
+    assert.equal(s.resources.forschung, RESEARCH_COST);
+    fillBotTo(s, 48);
+    if (botFirst) {
+      assert.equal(runBotTurn(s, 1000), true);
+      assert.equal(expandWorld(s), true);
+    } else {
+      assert.equal(expandWorld(s), true);
+      assert.equal(runBotTurn(s, 1000), true);
+    }
+    assert.equal(s.influenceSize, 16);
+    assert.deepEqual([s.bot.x, s.bot.y, s.bot.size], [20, 20, 16]);
+    assert.equal(s.bot.gold, botGold - EXPANSION_COST);
+    assert.equal(s.bot.resources.forschung, RESEARCH_COST);
+    assert.deepEqual(s.bot.research, { completed: false, endsAt: null });
+    assert.equal(botTerritoryStatus(s).capacity, 256);
+    assert.equal(inPlayerTerritory(s, 11, 11), true);
+    assert.equal(inPlayerTerritory(s, 12, 12), false);
+    for (const [position, tile] of Object.entries(original)) assert.deepEqual(s.tiles[position], tile);
+    s.research.completed = true;
+    s.bot.research.completed = true;
+    s.bot.gold = RESEARCHED_EXPANSION_COST;
+    s.gold = RESEARCHED_EXPANSION_COST;
+    const before = structuredClone(s);
+    assert.equal(expandWorld(s), false);
+    assert.deepEqual(s, before);
+    fillBotTo(s, 192);
+    s.bot.crafting = [{ pack: 'natur', duration: 1, endsAt: 9999 }];
+    assert.equal(runBotTurn(s, 1001), false);
+    assert.equal(s.bot.size, 16);
+    assert.equal(s.bot.gold, RESEARCHED_EXPANSION_COST);
+    const loaded = JSON.parse(JSON.stringify(s));
+    migrateState(loaded, 1001);
+    assert.equal(loaded.size, 32);
+    assert.equal(loaded.influenceSize, 16);
+    assert.equal(loaded.bot.size, 16);
+  }
+});
+
+test('new worlds reject unsupported dimensions', () => {
+  assert.throws(() => newState(48), /Ungültige Spielfeldgröße/);
 });
 
 test('bot starts with independent resources and the same cards and rarities as the player', () => {

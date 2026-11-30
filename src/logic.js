@@ -1,4 +1,4 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, LAND_WEIGHTS, START_LAND_TILES, EXPANSION_LAND_TILES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, BOT_TURN_INTERVAL, BOT_TERRITORY_WARNING_RATIO, BOT_DIFFICULTIES, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, FERTILE_BONUS, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, BOT_START, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, DECK_CAPACITY, MAX_CRAFT_JOBS } from './config.js?v=49';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, LAND_WEIGHTS, START_LAND_TILES, EXPANSION_LAND_TILES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, BOT_TURN_INTERVAL, BOT_TERRITORY_WARNING_RATIO, BOT_DIFFICULTIES, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, FERTILE_BONUS, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, WORLD_SIZES, BOT_START, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, DECK_CAPACITY, MAX_CRAFT_JOBS } from './config.js?v=50';
 
 const key = (x, y) => `${x},${y}`;
 export const DIRS4 = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -42,8 +42,12 @@ function shuffled(arr) {
   return a;
 }
 
-export function newState() {
+export function newState(worldSize = WORLD_SIZE) {
+  if (!WORLD_SIZES.includes(worldSize)) throw new Error(`Ungültige Spielfeldgröße: ${worldSize}`);
   const s = { gold: START_GOLD, resources: { ...START_RESOURCES }, research: { completed: false, endsAt: null }, productionAt: Date.now(), banditElapsed: 0, packs: {}, crafting: [], size: WORLD_SIZE, influenceSize: START_SIZE, playerOrigin: { x: -START_SIZE / 2, y: -START_SIZE / 2 }, bot: { ...BOT_START, roundElapsed: 0, roundPending: false, turnCount: 0, lastTurnPlaced: 0, difficulty: 'easy', resourceBonusApplied: 0 }, nextId: 1, tiles: {}, hand: null, deck: shuffled(Object.entries(START_DECK).flatMap(([id, n]) => Array(n).fill(id))) };
+  s.size = worldSize;
+  s.bot.x = s.playerOrigin.x + worldSize - START_SIZE / 2;
+  s.bot.y = s.playerOrigin.y + worldSize - START_SIZE / 2;
   s.deckRarities = s.deck.map(rollRarity);
   s.bot.gold = START_GOLD;
   s.bot.resources = { ...START_RESOURCES };
@@ -336,11 +340,13 @@ function inPlayerArea(s, size, x, y) {
     y >= s.playerOrigin.y && y < s.playerOrigin.y + size;
 }
 
+export const maxInfluenceSize = s => s.size === 32 ? EXPANDED_SIZE : RESEARCHED_SIZE;
+
 function expandBotTerritory(s) {
   const bot = s.bot;
   const size = bot.size === START_SIZE ? EXPANDED_SIZE :
     bot.size === EXPANDED_SIZE && bot.research?.completed ? RESEARCHED_SIZE : null;
-  if (!size) return false;
+  if (!size || size > maxInfluenceSize(s)) return false;
   const cost = size === EXPANDED_SIZE ? EXPANSION_COST : RESEARCHED_EXPANSION_COST;
   if (bot.gold < cost || size > s.size) return false;
 
@@ -348,10 +354,11 @@ function expandBotTerritory(s) {
   const half = size / 2;
   const x = Math.max(origin.x + half, Math.min(bot.x, origin.x + s.size - half));
   const y = Math.max(origin.y + half, Math.min(bot.y, origin.y + s.size - half));
-  const playerX = s.playerOrigin?.x ?? -RESEARCHED_SIZE / 2;
-  const playerY = s.playerOrigin?.y ?? -RESEARCHED_SIZE / 2;
-  if (x - half < playerX + RESEARCHED_SIZE && x + half > playerX &&
-      y - half < playerY + RESEARCHED_SIZE && y + half > playerY) return false;
+  const maxPlayerSize = maxInfluenceSize(s);
+  const playerX = s.playerOrigin?.x ?? -maxPlayerSize / 2;
+  const playerY = s.playerOrigin?.y ?? -maxPlayerSize / 2;
+  if (x - half < playerX + maxPlayerSize && x + half > playerX &&
+      y - half < playerY + maxPlayerSize && y + half > playerY) return false;
   const oldHalf = bot.size / 2;
   if (bot.x - oldHalf < x - half || bot.x + oldHalf > x + half ||
       bot.y - oldHalf < y - half || bot.y + oldHalf > y + half) return false;
@@ -391,7 +398,7 @@ function addLandTiles(s, oldSize, count) {
 
 export function expandWorld(s) {
   const first = s.influenceSize === START_SIZE;
-  const second = s.influenceSize === EXPANDED_SIZE && s.research?.completed;
+  const second = s.influenceSize === EXPANDED_SIZE && s.research?.completed && maxInfluenceSize(s) >= RESEARCHED_SIZE;
   if (!first && !second) return false;
   const cost = first ? EXPANSION_COST : RESEARCHED_EXPANSION_COST;
   if (s.gold < cost) return false;
@@ -406,7 +413,7 @@ export function expandWorld(s) {
 }
 
 export function startResearch(s, now = Date.now()) {
-  if (!s.research || s.research.completed || s.research.endsAt != null || !(s.resources.forschung >= RESEARCH_COST)) return false;
+  if (maxInfluenceSize(s) < RESEARCHED_SIZE || !s.research || s.research.completed || s.research.endsAt != null || !(s.resources.forschung >= RESEARCH_COST)) return false;
   s.resources.forschung -= RESEARCH_COST;
   s.research.endsAt = now + RESEARCH_DURATION;
   return true;
@@ -836,7 +843,7 @@ export function botPackPriority(s) {
     return { pack: 'humancity', reason: 'Goldproduktion ausbauen' };
   }
   const schools = tiles.filter(tile => tile.type === 'schule');
-  if (!bot.research.completed && bot.research.endsAt == null &&
+  if (maxInfluenceSize(s) >= RESEARCHED_SIZE && !bot.research.completed && bot.research.endsAt == null &&
       !schools.some(tile => tileProductionForOwner(s, tile, 'bot').supply.active)) {
     return { pack: 'humancity', reason: 'Forschung ausbauen' };
   }
@@ -863,7 +870,7 @@ export function runBotTurn(s, now = Date.now(), { manageEconomy = true } = {}) {
   if (manageEconomy) {
     const territory = botTerritoryStatus(s);
     if ((territory.isNearlyFull || territory.isFull) && expandBotTerritory(s)) changed = true;
-    if (bot.size === EXPANDED_SIZE && bot.research && !bot.research.completed &&
+    if (maxInfluenceSize(s) >= RESEARCHED_SIZE && bot.size === EXPANDED_SIZE && bot.research && !bot.research.completed &&
         bot.research.endsAt == null && bot.resources.forschung >= RESEARCH_COST) {
       bot.resources.forschung -= RESEARCH_COST;
       bot.research.endsAt = now + RESEARCH_DURATION;

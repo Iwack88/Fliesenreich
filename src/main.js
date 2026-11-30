@@ -1,5 +1,5 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_TURN_INTERVAL, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, FERTILE_BONUS, START_SIZE, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=49';
-import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTerritoryStatus, botPackPriority, tileAt, worldOrigin, inPlayerTerritory, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, expandWorld, startResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=69';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_TURN_INTERVAL, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, FERTILE_BONUS, START_SIZE, DEFAULT_WORLD_SIZE, WORLD_SIZES, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=50';
+import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTerritoryStatus, botPackPriority, tileAt, worldOrigin, inPlayerTerritory, maxInfluenceSize, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, expandWorld, startResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=70';
 
 const SAVE_KEY = 'fliesenreich-save-v9';
 const TILE = 96;
@@ -12,7 +12,7 @@ const backgroundImage = new Image();
 backgroundImage.src = 'assets/game-background.jpg';
 
 const loadedState = load();
-let state = loadedState || newState();
+let state = loadedState || newState(DEFAULT_WORLD_SIZE);
 if (loadedState && migrateState(state)) save();
 if (updateAllProduction(state)) save();
 if (placeInitialBotCards(state)) save();
@@ -927,13 +927,25 @@ $('overlay-close').onclick = closeOverlay;
 $('btn-new-game').onclick = () => {
   const body = openOverlay('Neues Spiel');
   body.innerHTML = '<p>Der aktuelle Spielstand wird gelöscht. Möchtest du neu anfangen?</p>';
+  const label = document.createElement('label');
+  label.textContent = 'Spielfeldgröße ';
+  const sizes = document.createElement('select');
+  sizes.id = 'new-game-world-size';
+  for (const size of WORLD_SIZES) {
+    const option = document.createElement('option');
+    option.value = size;
+    option.textContent = `${size}×${size}${size === 32 ? ' · Gebiete bis 16×16' : ' · Gebiete bis 32×32'}`;
+    sizes.appendChild(option);
+  }
+  sizes.value = String(DEFAULT_WORLD_SIZE);
+  label.appendChild(sizes);
   const cancel = document.createElement('button');
   cancel.textContent = 'Abbrechen';
   cancel.onclick = closeOverlay;
   const confirm = document.createElement('button');
   confirm.textContent = 'Neu starten';
   confirm.onclick = () => {
-    const newGame = newState();
+    const newGame = newState(Number(sizes.value));
     placeInitialBotCards(newGame);
     localStorage.setItem(SAVE_KEY, JSON.stringify(newGame));
     state = newGame;
@@ -951,7 +963,7 @@ $('btn-new-game').onclick = () => {
     refreshTargets();
     toast('Neues Spiel gestartet');
   };
-  body.append(cancel, confirm);
+  body.append(label, cancel, confirm);
 };
 
 function showDevMenu() {
@@ -1332,8 +1344,8 @@ function showShop() {
     body.appendChild(row);
   };
   if (state.influenceSize === START_SIZE) addExpansion(EXPANDED_SIZE, EXPANSION_COST);
-  if (state.research.completed && state.influenceSize < RESEARCHED_SIZE) addExpansion(RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST);
-  if (state.influenceSize === RESEARCHED_SIZE) {
+  if (maxInfluenceSize(state) >= RESEARCHED_SIZE && state.research.completed && state.influenceSize < RESEARCHED_SIZE) addExpansion(RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST);
+  if (state.influenceSize >= maxInfluenceSize(state)) {
     const notice = document.createElement('p');
     notice.textContent = 'Das Einflussgebiet ist auf die maximale Größe erweitert.';
     body.appendChild(notice);
@@ -1389,11 +1401,12 @@ function updateResearchView() {
   const { completed, endsAt } = state.research;
   $('research-points').textContent = fmt(state.resources.forschung);
   $('research-rate').textContent = `+${fmt(productionRates(state).forschung)} pro ${PRODUCTION_INTERVAL / 1000} Sekunden · Schulen brauchen benachbarte Häuser.`;
-  $('research-status').textContent = completed ? '✅ Erforscht · im Shop verfügbar' :
+  const unavailable = maxInfluenceSize(state) < RESEARCHED_SIZE;
+  $('research-status').textContent = unavailable ? 'Auf diesem Spielfeld sind Gebiete auf 16×16 begrenzt.' : completed ? '✅ Erforscht · im Shop verfügbar' :
     endsAt != null ? `⏳ Forschung läuft · noch ${formatTime(endsAt - Date.now())}` :
       `Dauer: ${formatTime(RESEARCH_DURATION)} · Kosten: ${RESEARCH_COST} 🔬`;
   const button = $('research-start');
-  button.hidden = completed || endsAt != null;
+  button.hidden = unavailable || completed || endsAt != null;
   button.disabled = state.resources.forschung < RESEARCH_COST;
 }
 
