@@ -1,5 +1,5 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_TURN_INTERVAL, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, FERTILE_BONUS, START_SIZE, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=46';
-import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, tileAt, worldOrigin, inPlayerTerritory, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, expandWorld, startResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=61';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_TURN_INTERVAL, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, FERTILE_BONUS, START_SIZE, EXPANDED_SIZE, EXPANSION_COST, RESEARCHED_SIZE, RESEARCHED_EXPANSION_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=47';
+import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTerritoryStatus, tileAt, worldOrigin, inPlayerTerritory, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, expandWorld, startResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=62';
 
 const SAVE_KEY = 'fliesenreich-save-v9';
 const TILE = 96;
@@ -1000,12 +1000,15 @@ function updateDevStatus() {
     ['🔬 Forschung', bot.resources.forschung],
   ];
   const playableCards = bot.deck.filter(type => TILES[type] && type !== 'banditen' && type !== 'rathaus').length;
+  const territory = botTerritoryStatus(state);
+  const territoryStatus = territory.isFull ? 'voll' : territory.isNearlyFull ? 'fast voll' : 'Platz vorhanden';
   const lastTurn = bot.turnCount
     ? `${bot.lastTurnPlaced || 0} ${bot.lastTurnPlaced === 1 ? 'Tile' : 'Tiles'} gesetzt`
     : 'Noch keine Bot-Runde';
   status.textContent = [
     '🤖 Bot-Status',
     `Karten auf Vorrat: ${bot.deck.length} (${playableCards} platzierbar)`,
+    `Gebiet: ${territory.occupied}/${territory.capacity} belegt · ${territory.free} frei · ${territoryStatus}`,
     `Nächste Runde: ${formatTime(BOT_TURN_INTERVAL - (bot.roundElapsed || 0))} · ${bot.roundPending ? 'Karten warten auf Platzierung' : 'keine Karten ausstehend'}`,
     `Letzte Runde (${bot.turnCount || 0}): ${lastTurn}`,
     ...resources.map(([name, amount]) => `${name}: ${fmt(amount)}`),

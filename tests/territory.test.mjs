@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PRODUCTION_INTERVAL, START_DECK, START_GOLD, START_RESOURCES } from '../src/config.js';
-import { activateGuard, addTile, botProductionRates, botStorageCapacity, drawCard, expandWorld, inPlayerTerritory, migrateState, moveOptions, moveTile, newState, pairValue, partnersOf, placeHand, placeInitialBotCards, playBotCards, planBandits, productionRates, setBotDifficulty, storageCapacity, tileProduction, updateBotProduction, useJoker, worldOrigin } from '../src/logic.js';
+import { activateGuard, addTile, botProductionRates, botStorageCapacity, botTerritoryStatus, drawCard, expandWorld, inPlayerTerritory, migrateState, moveOptions, moveTile, newState, pairValue, partnersOf, placeHand, placeInitialBotCards, playBotCards, planBandits, productionRates, setBotDifficulty, storageCapacity, tileProduction, updateBotProduction, useJoker, worldOrigin } from '../src/logic.js';
 
 test('new world has separate 8×8 territories on a 64×64 map', () => {
   const s = newState();
@@ -31,6 +31,36 @@ test('bot starts with independent resources and the same cards and rarities as t
   assert.equal(s.resources.holz, START_RESOURCES.holz);
   assert.equal(s.deck.length, 6);
   assert.equal(s.deckRarities.length, 6);
+});
+
+test('bot territory reports available slots and warns from 75 percent occupancy', () => {
+  const s = newState();
+  placeInitialBotCards(s);
+  assert.deepEqual(botTerritoryStatus(s), {
+    capacity: 64, occupied: 7, free: 57, isFull: false, isNearlyFull: false,
+  });
+
+  fillBotTerritory: for (let x = s.bot.x - s.bot.size / 2; x < s.bot.x + s.bot.size / 2; x++) {
+    for (let y = s.bot.y - s.bot.size / 2; y < s.bot.y + s.bot.size / 2; y++) {
+      if (s.tiles[`${x},${y}`]) continue;
+      addTile(s, 'gras', x, y, 'common', 'bot');
+      if (botTerritoryStatus(s).occupied === 48) break fillBotTerritory;
+    }
+  }
+  assert.deepEqual(botTerritoryStatus(s), {
+    capacity: 64, occupied: 48, free: 16, isFull: false, isNearlyFull: true,
+  });
+
+  fillRemainingBotTerritory: for (let x = s.bot.x - s.bot.size / 2; x < s.bot.x + s.bot.size / 2; x++) {
+    for (let y = s.bot.y - s.bot.size / 2; y < s.bot.y + s.bot.size / 2; y++) {
+      if (s.tiles[`${x},${y}`]) continue;
+      addTile(s, 'gras', x, y, 'common', 'bot');
+      if (botTerritoryStatus(s).isFull) break fillRemainingBotTerritory;
+    }
+  }
+  assert.deepEqual(botTerritoryStatus(s), {
+    capacity: 64, occupied: 64, free: 0, isFull: true, isNearlyFull: false,
+  });
 });
 
 test('a new game resets the bot state instead of carrying over progress', () => {
