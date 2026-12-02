@@ -18,8 +18,9 @@ test('displayed card chances sum to 100% and include landscape in the intended p
   }
 });
 
-test('packs contain two value cards and at most one optional value card or hazard', (t) => {
+test('packs contain two value cards and at most one optional value card, without bandit hazards', (t) => {
   for (const [id, pack] of Object.entries(PACKS)) {
+    assert.equal(pack.hazardChance, 0, `${id} must not contain bandit hazards`);
     const rolls = [0, pack.hazardChance, pack.hazardChance + pack.extraChance, 0.99];
     for (const roll of rolls) {
       t.mock.method(Math, 'random', () => roll);

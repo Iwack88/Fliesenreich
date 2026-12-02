@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BANDIT_INTERVAL, BOT_GOALS, BOT_PACKS, BOT_TURN_INTERVAL, CARDS, DECK_CAPACITY, PACKS, SUPPLY_CHAINS, TILES } from '../src/config.js?v=53';
+import { BANDIT_INTERVAL, BOT_GOALS, BOT_PACKS, BOT_TURN_INTERVAL, CARDS, DECK_CAPACITY, PACKS, SUPPLY_CHAINS, TILES } from '../src/config.js?v=54';
 import { addTile, advanceBotTurn, botPackPriority, botProductionRates, buyShopCard, cardCount, canDeleteCard, deleteNextCard, drawCard, migrateState, newState as createState, openPack, placeInitialBotCards, returnHand, runBotTurn, updateBotProduction } from '../src/logic.js';
 
 function newState(...args) {
@@ -58,8 +58,8 @@ test('bot pack finishes offline once without a production tick or affecting the 
   assert.equal(updateBotProduction(loaded, end - 1), false);
   assert.deepEqual(loaded.bot.deck, []);
   assert.equal(updateBotProduction(loaded, end), true);
-  assert.deepEqual(loaded.bot.deck, ['wald', 'wald']);
-  assert.deepEqual(loaded.bot.deckRarities, ['common', 'common']);
+  assert.deepEqual(loaded.bot.deck, ['wald', 'wald', 'wald']);
+  assert.deepEqual(loaded.bot.deckRarities, ['common', 'common', 'common']);
   assert.deepEqual(loaded.bot.crafting, []);
   assert.equal(loaded.bot.roundPending, true);
   assert.deepEqual({ ...loaded, bot: null }, player);
@@ -68,7 +68,7 @@ test('bot pack finishes offline once without a production tick or affecting the 
   assert.equal(updateBotProduction(finished, end), false);
   assert.deepEqual(finished.bot.deck, loaded.bot.deck);
   runBotTurn(finished, end, { manageEconomy: false });
-  assert.equal(finished.bot.lastTurnPlaced, 2);
+  assert.equal(finished.bot.lastTurnPlaced, 3);
   assert.deepEqual(finished.bot.deck, []);
 });
 
@@ -83,7 +83,7 @@ test('a finished bot pack can be opened, placed and followed by a new pack in on
   t.mock.method(Math, 'random', () => 0);
   assert.equal(updateBotProduction(s, now), true);
   assert.equal(advanceBotTurn(s, BOT_TURN_INTERVAL), true);
-  assert.equal(s.bot.lastTurnPlaced, 2);
+  assert.equal(s.bot.lastTurnPlaced, 3);
   assert.deepEqual(s.bot.deck, []);
   assert.equal(s.bot.roundPending, false);
   assert.equal(s.bot.crafting.length, 1);
@@ -539,10 +539,10 @@ test('bot supplies and plays its own cards independently of player pack openings
   assert.equal(runBotTurn(s, 1000), true);
   t.mock.method(Math, 'random', () => 0);
   updateBotProduction(s, 1000 + PACKS.natur.duration);
-  assert.deepEqual(s.bot.deck, ['wald', 'wald']);
+  assert.deepEqual(s.bot.deck, ['wald', 'wald', 'wald']);
   assert.equal(s.bot.roundPending, true);
   runBotTurn(s, 1000 + PACKS.natur.duration, { manageEconomy: false });
-  assert.equal(s.bot.lastTurnPlaced, 2);
+  assert.equal(s.bot.lastTurnPlaced, 3);
   assert.deepEqual(s.bot.deck, []);
   assert.deepEqual(s.deck, playerDeck);
   assert.deepEqual(s.deckRarities, playerRarities);
@@ -632,7 +632,10 @@ test('packs roll only once when blocked and count the selected card towards the 
   assert.equal(loaded.pendingPacks.natur, undefined);
 });
 
-test('pack hazards trigger immediately only on successful opening', () => {
+test('pack hazards trigger immediately only on successful opening when re-enabled', t => {
+  const previous = PACKS.natur.hazardChance;
+  t.after(() => { PACKS.natur.hazardChance = previous; });
+  PACKS.natur.hazardChance = 0.1;
   const s = newState();
   s.tiles = {};
   s.deck = Array(5).fill('wald');
@@ -666,7 +669,10 @@ test('opening one pack clears its stored roll before the next pack of the same t
   assert.equal(s.deck.length, 4);
 });
 
-test('a pack with no possible bandit target stays closed and retains its roll', () => {
+test('a pack with no possible bandit target stays closed and retains its roll when hazards are enabled', t => {
+  const previous = PACKS.natur.hazardChance;
+  t.after(() => { PACKS.natur.hazardChance = previous; });
+  PACKS.natur.hazardChance = 0.1;
   const s = newState();
   s.size = 2;
   delete s.playerOrigin;
@@ -681,6 +687,24 @@ test('a pack with no possible bandit target stays closed and retains its roll', 
   assert.deepEqual(s.pendingPacks.natur, ['wald', 'feld', 'banditen_niete']);
   delete s.tiles['0,0'];
   assert.equal(openPack(s, 'natur').status, 'opened');
+});
+
+test('saved pack rolls discard bandit hazards while preserving cards, even when full', () => {
+  const s = newState();
+  s.deck = Array(5).fill('wald');
+  s.deckRarities = Array(5).fill('common');
+  s.packs.natur = 1;
+  s.pendingPacks = { natur: ['wald', 'feld', 'banditen_niete'] };
+  assert.equal(openPack(s, 'natur').status, 'full');
+  assert.deepEqual(s.pendingPacks.natur, ['wald', 'feld']);
+  const loaded = JSON.parse(JSON.stringify(s));
+  migrateState(loaded);
+  loaded.deck.pop();
+  loaded.deckRarities.pop();
+  const result = openPack(loaded, 'natur');
+  assert.equal(result.status, 'opened');
+  assert.deepEqual(result.cards, ['wald', 'feld']);
+  assert.equal(result.bandit, null);
 });
 
 test('shop enforces capacity, including the hand and legacy over-limit decks', () => {

@@ -97,17 +97,17 @@ export const LAND_WEIGHTS = { gras: 3, erde: 3, wasser: 3, berge: 1 };
 export const PACKS = {
   natur: {
     name: 'Landschafts-Pack', cost: { werkzeug: 30, holz: 30, korn: 25 }, duration: 4 * 60000,
-    extraChance: 0.4, hazardChance: 0.1,
+    extraChance: 0.4, hazardChance: 0,
     weights: { wald: 32, feld: 32, haus: 14, lagerhalle: 6, kornlager: 6, goldlager: 3, werkzeugschmiede: 3, joker_schutz: 2, joker_banditenzeit: 1, joker_shop: 1, ...LAND_WEIGHTS },
   },
   basis: {
     name: 'Entdecker-Pack', cost: { werkzeug: 50, holz: 55, korn: 45 }, duration: 8 * 60000,
-    extraChance: 0.4, hazardChance: 0.1,
+    extraChance: 0.4, hazardChance: 0,
     weights: { holzfaeller: 18, windmuehle: 18, wald: 8, feld: 8, werkzeugschmiede: 8, workshop: 7, eisenmine: 10, eisenschmelze: 7, waffenschmiede: 7, lagerhalle: 7, kornlager: 7, taverne: 5, joker_loeschen: 4, joker_verwandeln: 4, joker_schutz: 2, joker_freizug: 4, ...LAND_WEIGHTS },
   },
   humancity: {
     name: 'HumanCity-Pack', cost: { werkzeug: 70, holz: 75, korn: 55 }, duration: 12 * 60000,
-    extraChance: 0.4, hazardChance: 0.15,
+    extraChance: 0.4, hazardChance: 0,
     weights: { haus: 45, taverne: 22, schule: 10, wachturm: 15, goldlager: 10, joker_schutz: 4, joker_banditenzeit: 4, joker_banditenschwaeche: 4 },
   },
   joker: {
