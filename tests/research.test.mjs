@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PACKS, PRODUCTION_INTERVAL, RESEARCH_COST, RESEARCH_DURATION } from '../src/config.js';
-import { addTile, canStartPack, claimFields, maxStartablePacks, migrateState, newState, productionClusters, productionRates, startPack, startPackResearch, startResearch, tileProduction, updateProduction } from '../src/logic.js';
+import { addTile, canStartPack, claimFields, maxStartablePacks, migrateState, newState, productionClusters, productionRates, startPack, startPackResearch, startResearch, tileProduction, updateProduction } from './helpers.mjs';
 
 test('the town hall enables research without a school, including offline ticks', () => {
   const s = newState();

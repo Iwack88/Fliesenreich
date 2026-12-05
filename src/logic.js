@@ -1,4 +1,4 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, BOT_TURN_INTERVAL, BOT_TERRITORY_WARNING_RATIO, BOT_TERRITORY_FIELDS_PER_TURN, TERRITORY_FIELD_COST, BOT_DIFFICULTIES, BOT_GOALS, BOT_PACKS, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, FERTILE_BONUS, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, WORLD_SIZES, BOT_START, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, DECK_CAPACITY, MAX_CRAFT_JOBS } from './config.js?v=54';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, BOT_TURN_INTERVAL, BOT_TERRITORY_WARNING_RATIO, BOT_TERRITORY_FIELDS_PER_TURN, TERRITORY_FIELD_COST, BOT_DIFFICULTIES, BOT_GOALS, BOT_PACKS, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, FERTILE_BONUS, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, WORLD_SIZES, BOT_START, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MAX_FIELD_SLOTS, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, DECK_CAPACITY, MAX_CRAFT_JOBS } from './config.js?v=55';
 
 const key = (x, y) => `${x},${y}`;
 export const DIRS4 = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -31,6 +31,22 @@ function addCards(s, cards) {
   const rarities = cards.map(rollRarity);
   s.deck.push(...cards);
   s.deckRarities.push(...rarities);
+  rememberTileTypes(s, cards);
+}
+
+function rememberTileTypes(s, cards = []) {
+  let changed = false;
+  if (!Array.isArray(s.discoveredSlotTypes)) {
+    s.discoveredSlotTypes = [];
+    changed = true;
+  }
+  for (const type of cards) {
+    if (TILES[type] && type !== 'banditen' && type !== 'rathaus' && !s.discoveredSlotTypes.includes(type)) {
+      s.discoveredSlotTypes.push(type);
+      changed = true;
+    }
+  }
+  return changed;
 }
 
 function shuffled(arr) {
@@ -42,9 +58,27 @@ function shuffled(arr) {
   return a;
 }
 
+function slotRandom() {
+  const random = new Uint32Array(1);
+  if (globalThis.crypto?.getRandomValues) {
+    globalThis.crypto.getRandomValues(random);
+    return random[0] / 0x100000000;
+  }
+  return Math.random();
+}
+
+function shuffledSlots(options) {
+  const values = [...options];
+  for (let i = values.length - 1; i > 0; i--) {
+    const j = Math.floor(slotRandom() * (i + 1));
+    [values[i], values[j]] = [values[j], values[i]];
+  }
+  return values;
+}
+
 export function newState(worldSize = WORLD_SIZE) {
   if (!WORLD_SIZES.includes(worldSize)) throw new Error(`Ungültige Spielfeldgröße: ${worldSize}`);
-  const s = { gold: START_GOLD, resources: { ...START_RESOURCES }, research: { completed: false, endsAt: null }, productionAt: Date.now(), banditElapsed: 0, packs: {}, crafting: [], size: WORLD_SIZE, influenceSize: START_SIZE, playerOrigin: { x: -START_SIZE / 2, y: -START_SIZE / 2 }, bot: { ...BOT_START, roundElapsed: 0, roundPending: false, turnCount: 0, lastTurnPlaced: 0, difficulty: 'easy', resourceBonusApplied: 0 }, nextId: 1, tiles: {}, hand: null, deck: shuffled(Object.entries(START_DECK).flatMap(([id, n]) => Array(n).fill(id))) };
+  const s = { gold: START_GOLD, resources: { ...START_RESOURCES }, research: { completed: false, endsAt: null }, productionAt: Date.now(), banditElapsed: 0, packs: {}, crafting: [], size: WORLD_SIZE, influenceSize: START_SIZE, playerOrigin: { x: -START_SIZE / 2, y: -START_SIZE / 2 }, bot: { ...BOT_START, roundElapsed: 0, roundPending: false, turnCount: 0, lastTurnPlaced: 0, difficulty: 'easy', resourceBonusApplied: 0 }, nextId: 1, tiles: {}, tileSlots: {}, discoveredSlotTypes: [], hand: null, deck: shuffled(Object.entries(START_DECK).flatMap(([id, n]) => Array(n).fill(id))) };
   s.size = worldSize;
   s.bot.x = s.playerOrigin.x + worldSize - START_SIZE / 2;
   s.bot.y = s.playerOrigin.y + worldSize - START_SIZE / 2;
@@ -59,6 +93,8 @@ export function newState(worldSize = WORLD_SIZE) {
   s.bot.nextPack = 'natur';
   s.bot.deck = [...s.deck];
   s.bot.deckRarities = [...s.deckRarities];
+  rememberTileTypes(s, s.deck);
+  rememberTileTypes(s.bot, s.bot.deck);
   s.bot.productionAt = s.productionAt;
   s.shop = { elapsed: 0, round: 0, offers: [] };
   refreshShop(s);
@@ -71,6 +107,11 @@ export function newState(worldSize = WORLD_SIZE) {
   addTile(s, START_TILE, startX, startY);
   addTile(s, 'wachturm', startX + 1, startY);
   addTile(s, 'rathaus', s.bot.x, s.bot.y, baseRarity('rathaus'), 'bot');
+  s.bot.tileSlots = {};
+  initializeTerritorySlots(s, 'player');
+  initializeTerritorySlots(s, 'bot');
+  setStarterSlots(s, 'player', startX, startY);
+  setStarterSlots(s, 'bot', s.bot.x, s.bot.y);
   s.specialSlots = {};
   addSpecialSlots(s);
   s.questRewards = {};
@@ -286,6 +327,7 @@ export function migrateState(s, now = Date.now()) {
     s.handRarity = baseRarity(s.hand);
     changed = true;
   }
+  if (ensureTerritorySlots(s)) changed = true;
   return planBandits(s) || changed;
 }
 
@@ -294,6 +336,7 @@ export function addTile(s, type, x, y, rarity = baseRarity(type), owner) {
   if (owner) t.owner = owner;
   if (type === 'banditen') t.charges = BANDIT_CHARGES;
   s.tiles[key(x, y)] = t;
+  rememberTileTypes(owner === 'bot' ? s.bot : s, [type]);
   fortifyFromGuard(s, t);
   return t;
 }
@@ -364,6 +407,121 @@ export function territoryCells(s, owner = 'player') {
   return cells;
 }
 
+function slotAccount(s, owner) {
+  return owner === 'bot' ? s.bot : s;
+}
+
+export function fieldSlots(s, x, y, owner = 'player') {
+  return slotAccount(s, owner)?.tileSlots?.[key(x, y)] || null;
+}
+
+export function tileFitsField(s, type, x, y, owner = 'player') {
+  const slots = fieldSlots(s, x, y, owner);
+  if (!slots) return true;
+  const category = TILES[type]?.category;
+  return slots.some(slot => slot === type || (category && slot === category));
+}
+
+function rollFieldSlots(s, owner) {
+  const account = slotAccount(s, owner);
+  const tiles = Object.values(s.tiles || {}).filter(tile =>
+    (tile.owner || 'player') === owner);
+  const known = new Set([
+    ...(account?.discoveredSlotTypes || []),
+    ...(account?.deck || []),
+    ...(account?.hand ? [account.hand] : []),
+    ...tiles.map(tile => tile.type),
+  ].filter(type => TILES[type] && type !== 'banditen' && type !== 'rathaus'));
+  rememberTileTypes(account, [...known]);
+  const categories = [...new Set(Object.values(TILES).map(tile => tile.category)
+    .filter(category => category && category !== 'gefahr'))];
+  const options = [...categories, ...known];
+  if (!options.length) return [];
+  const count = 1 + Math.floor(slotRandom() * Math.min(MAX_FIELD_SLOTS, options.length));
+  return shuffledSlots(options).slice(0, count);
+}
+
+function initializeTerritorySlots(s, owner) {
+  const account = slotAccount(s, owner);
+  account.tileSlots ||= {};
+  const cells = territoryCells(s, owner);
+  for (const [x, y] of cells) {
+    const field = key(x, y);
+    if (account.tileSlots[field]) continue;
+    const tile = tileAt(s, x, y);
+    account.tileSlots[field] = tile && TILES[tile.type] && tile.type !== 'rathaus'
+      ? [tile.type]
+      : rollFieldSlots(s, owner);
+  }
+}
+
+function setStarterSlots(s, owner, x, y) {
+  const slots = slotAccount(s, owner).tileSlots;
+  for (const [type, dx, dy] of [
+    ['holzfaeller', -1, 0],
+    ['wald', -2, 0],
+    ['wald', -1, 1],
+    ['windmuehle', 2, 0],
+    ['feld', 2, 1],
+    ['feld', 3, 0],
+  ]) slots[key(x + dx, y + dy)] = [type];
+}
+
+function ensureTerritorySlots(s) {
+  let changed = false;
+  if (!s.tileSlots) { s.tileSlots = {}; changed = true; }
+  if (s.bot && !s.bot.tileSlots) { s.bot.tileSlots = {}; changed = true; }
+  for (const owner of ['player', 'bot']) {
+    const account = slotAccount(s, owner);
+    if (!account) continue;
+    if (!Array.isArray(account.discoveredSlotTypes)) {
+      account.discoveredSlotTypes = [];
+      changed = true;
+    }
+    if (rememberTileTypes(account, [...(account.deck || []), ...(account.hand ? [account.hand] : [])])) changed = true;
+    if (rememberTileTypes(account, Object.values(s.tiles).filter(tile =>
+      (tile.owner || 'player') === owner).map(tile => tile.type))) changed = true;
+    const before = Object.keys(account.tileSlots).length;
+    initializeTerritorySlots(s, owner);
+    if (Object.keys(account.tileSlots).length !== before) changed = true;
+    for (const tile of Object.values(s.tiles)) {
+      if ((tile.owner || 'player') !== owner || !TILES[tile.type] || tile.type === 'rathaus') continue;
+      const slots = account.tileSlots[key(tile.x, tile.y)] || [];
+      if (!slots.includes(tile.type)) {
+        account.tileSlots[key(tile.x, tile.y)] = [tile.type, ...slots].slice(0, MAX_FIELD_SLOTS);
+        changed = true;
+      }
+    }
+  }
+  return changed;
+}
+
+export function rerollFieldSlots(s, x, y, owner = 'player', requiredTypes = []) {
+  const account = slotAccount(s, owner);
+  if (!account || !Number.isInteger(x) || !Number.isInteger(y) ||
+      !(owner === 'bot' ? inBotTerritory(s, x, y) : inPlayerTerritory(s, x, y)) ||
+      tileAt(s, x, y) || !fieldSlots(s, x, y, owner)) return false;
+  const old = fieldSlots(s, x, y, owner);
+  let next = rollFieldSlots(s, owner);
+  const changed = slots => slots.length !== old.length || slots.some(slot => !old.includes(slot));
+  const supportsRequiredType = slots => !requiredTypes.length || requiredTypes.some(type =>
+    slots.some(slot => slot === type || slot === TILES[type]?.category));
+  for (let attempt = 0; attempt < 8 && (!changed(next) || !supportsRequiredType(next)); attempt++) {
+    next = rollFieldSlots(s, owner);
+  }
+  if (!changed(next) || !supportsRequiredType(next)) {
+    const options = [...new Set([...requiredTypes.flatMap(type => [type, TILES[type]?.category]),
+      ...(account.discoveredSlotTypes || []),
+      ...Object.values(TILES).map(tile => tile.category).filter(category => category && category !== 'gefahr')])];
+    const replacement = options.find(slot => slot && !old.includes(slot));
+    next = replacement
+      ? [replacement, ...old].slice(0, MAX_FIELD_SLOTS)
+      : old.slice(1);
+  }
+  account.tileSlots[key(x, y)] = next;
+  return true;
+}
+
 export function canClaimField(s, x, y, owner = 'player', selected = new Set()) {
   if (!Number.isInteger(x) || !Number.isInteger(y) || !inWorld(s, x, y)) return false;
   const field = key(x, y);
@@ -384,6 +542,8 @@ export function claimFields(s, fields, owner = 'player', free = false) {
   }
   s.territory ||= { player: {}, bot: {} };
   for (const field of selected) s.territory[owner][field] = true;
+  account.tileSlots ||= {};
+  for (const field of selected) account.tileSlots[field] = rollFieldSlots(s, owner);
   if (!free) account.gold -= fields.length * TERRITORY_FIELD_COST;
   planBandits(s);
   return true;
@@ -431,7 +591,7 @@ export function placeCells(s) {
 
 export function availablePlacementSlots(s) {
   if (!TILES[s.hand] || s.hand === 'banditen') return [];
-  return placeCells(s);
+  return placeCells(s).filter(([x, y]) => tileFitsField(s, s.hand, x, y));
 }
 
 function pickWeighted(entries) {
@@ -596,7 +756,7 @@ export function placeInitialBotCards(s) {
     while ((index = bot.deck.indexOf(type)) !== -1) {
       let best = null;
       for (const [x, y] of territoryCells(s, 'bot')) {
-        if (tileAt(s, x, y)) continue;
+        if (tileAt(s, x, y) || !tileFitsField(s, type, x, y, 'bot')) continue;
         const candidate = { type, x, y, rarity: bot.deckRarities[index], owner: 'bot' };
         const score = partnersOf(s, candidate).reduce((sum, tile) => sum + pairValue(candidate, tile), 0);
         const distance = Math.abs(x - bot.x) + Math.abs(y - bot.y);
@@ -637,7 +797,7 @@ function botPlacementOptions(s, bot, cards, simulated, limit, preferredTypes = n
     if (preferredTypes && !preferredTypes.includes(type)) continue;
     const chain = SUPPLY_CHAINS[type];
     for (const [x, y] of cells) {
-      if (tileAt(s, x, y) || occupied.has(key(x, y))) continue;
+      if (tileAt(s, x, y) || occupied.has(key(x, y)) || !tileFitsField(s, type, x, y, 'bot')) continue;
       const candidate = { type, x, y, rarity, owner: 'bot' };
       const neighbors = NEIGHBORS
         .map(([dx, dy]) => tileAt(s, x + dx, y + dy) || simulated.find(tile => tile.x === x + dx && tile.y === y + dy))
@@ -703,6 +863,15 @@ function botCamps(s) {
 
 function botJokerTarget(s, joker) {
   const bot = s.bot;
+  if (joker === 'joker_slot') {
+    const cards = bot.deck.filter(type => TILES[type] && type !== 'banditen' && type !== 'rathaus');
+    const cells = territoryCells(s, 'bot').filter(([x, y]) =>
+      !tileAt(s, x, y) && fieldSlots(s, x, y, 'bot'));
+    if (!cards.length || cards.some(type => cells.some(([x, y]) => tileFitsField(s, type, x, y, 'bot')))) return null;
+    return cells
+      .map(([x, y]) => ({ x, y, slots: fieldSlots(s, x, y, 'bot').length }))
+      .sort((a, b) => a.slots - b.slots)[0] || null;
+  }
   if (joker === 'joker_schutz') {
     for (const camp of botCamps(s)) {
       const target = camp.target && tileAt(s, camp.target.x, camp.target.y);
@@ -742,7 +911,7 @@ function botJokerTarget(s, joker) {
       if (tile.owner !== 'bot' || !LAND_TYPES.includes(tile.type) ||
           hasTileProtection(tile) || isBanditAdjacent(s, tile)) continue;
       for (const type of current.needed) {
-        if (type === tile.type) continue;
+        if (type === tile.type || !tileFitsField(s, type, tile.x, tile.y, 'bot')) continue;
         const oldType = tile.type;
         tile.type = type;
         const next = botGoal(s);
@@ -793,8 +962,12 @@ function playBotJokers(s) {
         applied = true;
       } else if (joker === 'joker_verwandeln' && target) {
         target.tile.type = target.type;
+        rememberTileTypes(bot, [target.type]);
         planBandits(s);
         applied = true;
+      } else if (joker === 'joker_slot' && target) {
+        const cards = bot.deck.filter(type => TILES[type] && type !== 'banditen' && type !== 'rathaus');
+        applied = rerollFieldSlots(s, target.x, target.y, 'bot', cards);
       }
     }
     if (!applied) {
@@ -1160,6 +1333,15 @@ export function useJoker(s, x, y, now = Date.now()) {
     recordQuestEvent(s, 'joker', now);
     return { kind: 'fertile', x, y };
   }
+  if (s.hand === 'joker_slot') {
+    if (!tile && rerollFieldSlots(s, x, y)) {
+      s.hand = null;
+      s.handRarity = null;
+      recordQuestEvent(s, 'joker', now);
+      return { kind: 'slots', x, y, slots: fieldSlots(s, x, y) };
+    }
+    return null;
+  }
   if (s.hand === 'joker_schutz') {
     if (!Number.isInteger(x) || !Number.isInteger(y) || !inWorld(s, x, y) ||
         tile?.type === 'banditen' || s.protectedFields?.[key(x, y)]) return null;
@@ -1185,10 +1367,13 @@ export function useJoker(s, x, y, now = Date.now()) {
     return { kind: 'deleted', tile, losses };
   }
   if (s.hand !== 'joker_verwandeln') return null;
-  const types = Object.keys(TILES).filter(type => type !== tile.type && type !== 'banditen');
+  const types = Object.keys(TILES).filter(type =>
+    type !== tile.type && type !== 'banditen' && tileFitsField(s, type, x, y));
+  if (!types.length) return null;
   const newType = types[Math.floor(Math.random() * types.length)];
   const oldType = tile.type;
   tile.type = newType;
+  rememberTileTypes(s, [newType]);
   delete tile.guardActive;
   const losses = trimStorage(s, TILES[oldType].storage ? [TILES[oldType].storage] : []);
   planBandits(s);
@@ -1426,6 +1611,7 @@ export function updateBotProduction(s, now = Date.now()) {
     const cards = rollPackCards(job.pack).filter(card => card !== 'banditen_niete');
     bot.deck.push(...cards);
     bot.deckRarities.push(...cards.map(rollRarity));
+    rememberTileTypes(bot, cards);
     if (cards.some(card => TILES[card])) bot.roundPending = true;
   }
   if (finished.length) {
@@ -1498,10 +1684,12 @@ export function moveOptions(s, tile) {
   for (const [x, y] of placeCells(s)) {
     const distance = Math.abs(x - tile.x) + Math.abs(y - tile.y);
     const path = [{ x: tile.x, y: tile.y }, { x, y }];
+    if (!tileFitsField(s, tile.type, x, y)) continue;
     moves.push({ kind: 'move', x, y, distance, path, cost: distance * step, special: isSpecialSlot(s, x, y) });
   }
   const swaps = DIRS4.map(([dx, dy]) => tileAt(s, tile.x + dx, tile.y + dy))
-    .filter(other => other && other.owner !== 'bot' && inPlayerTerritory(s, other.x, other.y) && other.type !== 'banditen' && !hasTileProtection(other) && !isBanditAdjacent(s, other))
+    .filter(other => other && other.owner !== 'bot' && inPlayerTerritory(s, other.x, other.y) && other.type !== 'banditen' && !hasTileProtection(other) && !isBanditAdjacent(s, other) &&
+      tileFitsField(s, tile.type, other.x, other.y) && tileFitsField(s, other.type, tile.x, tile.y))
     .map(other => ({ kind: 'swap', x: other.x, y: other.y, tile: other, cost: SWAP_COST }));
   return { moves, swaps };
 }

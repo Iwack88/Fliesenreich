@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PACKS, LAND_TYPES, JOKERS } from '../src/config.js';
-import { newState, openPack, packChances } from '../src/logic.js';
+import { newState, openPack, packChances } from './helpers.mjs';
 
 const isLand = id => LAND_TYPES.includes(id);
 

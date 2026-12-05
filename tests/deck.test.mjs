@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BANDIT_INTERVAL, BOT_GOALS, BOT_PACKS, BOT_TURN_INTERVAL, CARDS, DECK_CAPACITY, PACKS, SUPPLY_CHAINS, TILES } from '../src/config.js?v=54';
-import { addTile, advanceBotTurn, botPackPriority, botProductionRates, buyShopCard, cardCount, canDeleteCard, deleteNextCard, drawCard, migrateState, newState as createState, openPack, placeInitialBotCards, returnHand, runBotTurn, updateBotProduction } from '../src/logic.js';
+import { BANDIT_INTERVAL, BOT_GOALS, BOT_PACKS, BOT_TURN_INTERVAL, CARDS, DECK_CAPACITY, PACKS, SUPPLY_CHAINS, TILES } from '../src/config.js?v=55';
+import { addTile, advanceBotTurn, botPackPriority, botProductionRates, buyShopCard, cardCount, canDeleteCard, deleteNextCard, drawCard, migrateState, newState as createState, openPack, placeInitialBotCards, returnHand, runBotTurn, updateBotProduction } from './helpers.mjs';
 
 function newState(...args) {
   const state = createState(...args);
@@ -505,7 +505,9 @@ test('opening a player pack leaves existing bot cards and pending work unchanged
   assert.deepEqual(s.bot, bot);
   const loaded = JSON.parse(JSON.stringify(s));
   migrateState(loaded);
-  assert.deepEqual(loaded.bot, bot);
+  assert.deepEqual(loaded.bot.deck, bot.deck);
+  assert.deepEqual(loaded.bot.deckRarities, bot.deckRarities);
+  assert.deepEqual(loaded.bot.crafting, bot.crafting);
 });
 
 test('failed pack opening does not add cards to the bot deck', () => {

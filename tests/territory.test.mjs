@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BOT_TURN_INTERVAL, PRODUCTION_INTERVAL, RESEARCH_COST, RESEARCH_DURATION, START_DECK, START_GOLD, START_RESOURCES } from '../src/config.js';
-import { activateGuard, addTile, advanceBotTurn, botProductionRates, botStorageCapacity, botTerritoryStatus, claimFields, drawCard, inBotTerritory, inPlayerTerritory, migrateState, moveOptions, moveTile, newState as createState, pairValue, partnersOf, placeHand, placeInitialBotCards, playBotCards, planBandits, productionRates, runBotTurn, setBotDifficulty, storageCapacity, territoryCells, tileProduction, updateBotProduction, useJoker, worldOrigin } from '../src/logic.js';
+import { activateGuard, addTile, advanceBotTurn, botProductionRates, botStorageCapacity, botTerritoryStatus, claimFields, drawCard, inBotTerritory, inPlayerTerritory, migrateState, moveOptions, moveTile, newState as createState, pairValue, partnersOf, placeHand, placeInitialBotCards, playBotCards, planBandits, productionRates, runBotTurn, setBotDifficulty, storageCapacity, territoryCells, tileProduction, updateBotProduction, useJoker, worldOrigin } from './helpers.mjs';
 
 function newState(...args) {
   const state = createState(...args);

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PACKS, RESEARCH_COST, RESEARCH_DURATION } from '../src/config.js';
-import { addTile, botTerritoryStatus, canClaimField, canStartPack, claimCandidates, claimFields, drawCard, inBotTerritory, inPlayerTerritory, migrateState, newState, openPack, placeHand, runBotTurn, startPackResearch, startResearch, territoryCells, updateBotProduction, updateProduction, useJoker, worldOrigin } from '../src/logic.js';
+import { addTile, botTerritoryStatus, canClaimField, canStartPack, claimCandidates, claimFields, drawCard, inBotTerritory, inPlayerTerritory, migrateState, newState, openPack, placeHand, runBotTurn, startPackResearch, startResearch, territoryCells, updateBotProduction, updateProduction, useJoker, worldOrigin } from './helpers.mjs';
 
 test('multi-field purchases require research, side connections and enough gold atomically', () => {
   for (const size of [32, 64]) {
@@ -22,6 +22,7 @@ test('multi-field purchases require research, side connections and enough gold a
     assert.equal(s.gold, 0);
     assert.ok(fields.every(({ x, y }) => inPlayerTerritory(s, x, y)));
     s.hand = 'wald';
+    s.tileSlots['5,1'] = ['wald'];
     assert.ok(placeHand(s, 5, 1));
     const restored = JSON.parse(JSON.stringify(s));
     migrateState(restored);

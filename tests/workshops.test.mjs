@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MAX_CRAFT_JOBS, PACKS, START_RESOURCES } from '../src/config.js';
-import { addTile, newState, migrateState, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, startPack, canStartPack, maxStartablePacks, craftDuration, openPack, canStartRecovery, startRecovery, storageCapacity, useJoker } from '../src/logic.js';
+import { addTile, newState, migrateState, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, startPack, canStartPack, maxStartablePacks, craftDuration, openPack, canStartRecovery, startRecovery, storageCapacity, useJoker } from './helpers.mjs';
 
 const ZERO = { holz: 0, korn: 0, gold: 0, werkzeug: 0, forschung: 0, eisen: 0, waffen: 0 };
 

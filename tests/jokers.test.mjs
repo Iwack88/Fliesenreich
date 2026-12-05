@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TILES, BANDIT_INTERVAL } from '../src/config.js';
-import { addTile, advanceBandits, drawCard, newState, placeHand, useJoker } from '../src/logic.js';
+import { addTile, advanceBandits, drawCard, newState, placeHand, useJoker } from './helpers.mjs';
 
 test('drawing a joker preserves it until used', () => {
   const state = newState();

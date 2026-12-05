@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TILES } from '../src/config.js';
-import { addTile, migrateState, newState, placeHand, spawnBandit, spreadBandits, storageCapacity, updateProduction, useJoker } from '../src/logic.js';
+import { addTile, migrateState, newState, placeHand, spawnBandit, spreadBandits, storageCapacity, updateProduction, useJoker } from './helpers.mjs';
 
 test('storage buildings add 50 only to their own resource and production respects each cap', () => {
   const s = newState();
@@ -29,6 +29,7 @@ test('storage loss by delete and transform immediately discards only excess of a
   s.tiles = {};
   s.resources = { holz: 145, korn: 145 };
   s.gold = 345;
+  s.quest = { id: 'bauen', progress: 0, endsAt: Date.now() + 60000, reward: { resource: 'holz', amount: 30 } };
   addTile(s, 'lagerhalle', 0, 0);
   addTile(s, 'kornlager', 1, 0);
   addTile(s, 'goldlager', 2, 0);

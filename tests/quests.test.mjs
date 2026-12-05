@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { QUESTS } from '../src/config.js';
-import { addTile, advanceQuest, collectQuestRewards, drawCard, migrateState, newState, placeHand, startPack, useJoker } from '../src/logic.js';
+import { addTile, advanceQuest, collectQuestRewards, drawCard, migrateState, newState, placeHand, startPack, useJoker } from './helpers.mjs';
 
 function world(id, now = 1000, reward = { resource: 'holz', amount: 30 }) {
   const s = newState();

@@ -1,5 +1,5 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_TURN_INTERVAL, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, FERTILE_BONUS, START_SIZE, DEFAULT_WORLD_SIZE, WORLD_SIZES, TERRITORY_FIELD_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=54';
-import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTerritoryStatus, botPackPriority, tileAt, worldOrigin, inPlayerTerritory, inBotTerritory, territoryCells, claimCandidates, canClaimField, claimFields, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, startResearch, startPackResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=75';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_TURN_INTERVAL, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, FERTILE_BONUS, START_SIZE, DEFAULT_WORLD_SIZE, WORLD_SIZES, TERRITORY_FIELD_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=55';
+import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTerritoryStatus, botPackPriority, tileAt, worldOrigin, inPlayerTerritory, inBotTerritory, territoryCells, fieldSlots, claimCandidates, canClaimField, claimFields, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, startResearch, startPackResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=76';
 
 const SAVE_KEY = 'fliesenreich-save-v9';
 const TILE = 96;
@@ -334,6 +334,7 @@ function onTap(sx, sy) {
     if (!result) {
       const tile = tileAt(state, c.x, c.y);
       toast(state.hand === 'joker_gebiet' ? 'Wähle ein freies, seitlich angrenzendes Feld' :
+        state.hand === 'joker_slot' ? (tile ? 'Wähle ein freies Feld zum Neuwürfeln' : 'Wähle ein freies Feld im eigenen Gebiet') :
         !inPlayerTerritory(state, c.x, c.y) ? 'Wähle ein Feld im eigenen Einflussgebiet' :
         state.hand === 'joker_fruchtboden' ? (tile ? 'Wähle ein freies Feld' : 'Dieses Feld ist bereits fruchtbar') :
         tile?.type === 'banditen' ? 'Banditencamps sind gegen Joker geschützt' :
@@ -348,6 +349,7 @@ function onTap(sx, sy) {
       toast(`${TILES[result.oldType].name} → ${TILES[result.tile.type].name}${result.cleared ? ` · ${result.cleared} Camps vertrieben` : ''}${lossText(result.losses)}`);
       flashPairs(result.pairs);
     } else if (result.kind === 'territory') toast(`Feld (${result.x}, ${result.y}) gratis freigeschaltet`);
+    else if (result.kind === 'slots') toast(`Slots bei (${result.x}, ${result.y}) neu gewürfelt`);
     else if (result.kind === 'protected') toast(`Feld (${result.x}, ${result.y}) dauerhaft vor Banditen geschützt`);
     else if (result.kind === 'fertile') toast(`🌾 Fruchtbarer Boden bei (${result.x}, ${result.y}) erstellt`);
     else toast(`${TILES[result.tile.type].name} gelöscht${lossText(result.losses)}`);
@@ -610,8 +612,9 @@ function updatePanel() {
       state.hand === 'joker_verwandeln' ? 'Tile antippen, um es zufällig zu verwandeln' :
       state.hand === 'joker_schutz' ? 'Feld im eigenen Gebiet antippen, um es dauerhaft vor Banditen zu schützen' :
       state.hand === 'joker_gebiet' ? 'Freies, seitlich angrenzendes Feld antippen: Es wird kostenlos freigeschaltet.' :
+      state.hand === 'joker_slot' ? 'Freies Feld im eigenen Gebiet antippen, um seine Karten-Slots neu zu würfeln.' :
       state.hand === 'joker_fruchtboden' ? `Freies Feld antippen: Windmühlen darauf erzeugen ${FERTILE_BONUS * 100} % mehr Korn.` :
-      TILES[state.hand] ? (availablePlacementSlots(state).length ? 'Karte auf ein freies Feld im eigenen Gebiet ziehen oder Feld antippen.' : 'Kein Feld frei. Karte zurück ins Deck legen.') : '';
+      TILES[state.hand] ? (availablePlacementSlots(state).length ? 'Karte auf ein freies Feld mit passendem Slot ziehen oder Feld antippen.' : 'Kein passendes freies Feld. Karte zurück ins Deck legen.') : '';
     $('panel-info').innerHTML = `<b>${hand.icon} ${hand.name}</b><br>${message}`;
   } else if (moveMode) {
     panel.classList.remove('hidden');
@@ -1857,6 +1860,7 @@ const CARD_DESCRIPTIONS = {
   joker_quest: 'Wirkt sofort beim Ziehen: Schließt die aktuelle Quest mit ihrer Belohnung ab. Danach beginnt eine neue Quest.',
   joker_fruchtboden: `Verwandelt ein freies Feld im eigenen Gebiet dauerhaft in fruchtbaren Boden. Eine Windmühle darauf produziert ${FERTILE_BONUS * 100} % mehr Korn, auch im Notbetrieb.`,
   joker_gebiet: 'Schaltet ein freies, seitlich an das eigene Gebiet angrenzendes Feld kostenlos frei.',
+  joker_slot: 'Würfelt die Slots eines freien Feldes im eigenen Gebiet neu.',
   banditen_niete: `Erscheint beim Kauf sofort als Banditencamp mit ${BANDIT_CHARGES} Aufladungen. Alte Deckkarten lösen bei Auswahl aus. Aktuell nicht in Packs enthalten. Pro Banditen-Tick wird eine Aufladung verbraucht; danach verschwindet das Camp. Angrenzende Tiles sind unbeweglich.`,
 };
 
@@ -2386,7 +2390,7 @@ function draw() {
       ctx.textAlign = 'left'; ctx.textBaseline = 'top';
       ctx.fillText(supply && !supply.active ? `⚠${supply.count}/${supply.required}` : `×${partners}`, t.x * TILE + 6, t.y * TILE + 4);
     }
-    if (JOKERS[state.hand] && !['joker_fruchtboden', 'joker_gebiet'].includes(state.hand) && inPlayerTerritory(state, t.x, t.y) && t.owner !== 'bot' && t.type !== 'banditen' &&
+    if (JOKERS[state.hand] && !['joker_fruchtboden', 'joker_gebiet', 'joker_slot'].includes(state.hand) && inPlayerTerritory(state, t.x, t.y) && t.owner !== 'bot' && t.type !== 'banditen' &&
         (state.hand === 'joker_schutz' ? !state.protectedFields[`${t.x},${t.y}`] :
           (state.hand !== 'joker_loeschen' || tiles.length > 1) && (t.type !== 'rathaus' || townHallCount > 1))) {
       ctx.strokeStyle = '#d39cff';
@@ -2403,6 +2407,18 @@ function draw() {
     ctx.restore();
   }
 
+  const categoryLabels = { landschaft: 'La', industrie: 'In', siedlung: 'Si', verteidigung: 'Ve' };
+  for (const [x, y] of territoryCells(state)) {
+    if (tileAt(state, x, y)) continue;
+    const slots = fieldSlots(state, x, y);
+    if (!slots?.length) continue;
+    const label = slots.map(slot => {
+      const tile = TILES[slot];
+      return tile ? tile.icon || tile.name.slice(0, 2) : categoryLabels[slot] || '?';
+    }).join(' ');
+    drawBadge((x + 0.5) * TILE, (y + 0.82) * TILE, label, 'rgba(20,35,45,.8)', 0.65);
+  }
+
   for (const [x, y] of availablePlacementSlots(state)) {
     const special = state.specialSlots?.[`${x},${y}`];
     ctx.fillStyle = special ? 'rgba(255,205,70,.55)' : 'rgba(120,205,255,.4)';
@@ -2413,10 +2429,11 @@ function draw() {
     if (special) drawBadge((x + 0.5) * TILE, (y + 0.5) * TILE, '✨ +', '#7a5200');
   }
 
-  if (state.hand === 'joker_schutz' || state.hand === 'joker_fruchtboden') {
+  if (state.hand === 'joker_schutz' || state.hand === 'joker_fruchtboden' || state.hand === 'joker_slot') {
     for (let x = origin.x; x < origin.x + state.size; x++) for (let y = origin.y; y < origin.y + state.size; y++) {
       if (!inPlayerTerritory(state, x, y) || tileAt(state, x, y) ||
-          (state.hand === 'joker_schutz' ? state.protectedFields[`${x},${y}`] : state.fertileFields[`${x},${y}`])) continue;
+          (state.hand === 'joker_schutz' ? state.protectedFields[`${x},${y}`] :
+            state.hand === 'joker_fruchtboden' ? state.fertileFields[`${x},${y}`] : false)) continue;
       ctx.fillStyle = 'rgba(177,115,230,.22)';
       ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
       ctx.strokeStyle = 'rgba(211,156,255,.7)';

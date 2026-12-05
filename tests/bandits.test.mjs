@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BANDIT_CHARGES, BANDIT_INTERVAL, FORTIFY_COST, GUARD_RADIUS, TILES } from '../src/config.js';
-import { activateGuard, addTile, advanceBandits, drawCard, fortifyTile, hasTileProtection, isActiveGuard, isBanditAdjacent, isProtected, migrateState, moveOptions, moveTile, newState, placeHand, planBandits, spawnBandit, spreadBandits, swapTiles, undoMove, useJoker } from '../src/logic.js';
+import { activateGuard, addTile, advanceBandits, drawCard, fortifyTile, hasTileProtection, isActiveGuard, isBanditAdjacent, isProtected, migrateState, moveOptions, moveTile, newState, placeHand, planBandits, spawnBandit, spreadBandits, swapTiles, undoMove, useJoker } from './helpers.mjs';
 
 function emptyWorld() {
   return { size: 16, gold: 100, resources: { holz: 8, korn: 8, waffen: 10 }, productionAt: 0, banditElapsed: 0, packs: {}, nextId: 1, tiles: {}, deck: [], hand: null };

@@ -20,6 +20,7 @@ export const BOT_TERRITORY_FIELDS_PER_TURN = 5;
 // Spezial-Bauplätze: Anteil freier Felder und Mindestabstand zum Startbereich.
 export const SPECIAL_SLOT_SHARE = 0.08;
 export const SPECIAL_SLOT_CLEARANCE = 2;
+export const MAX_FIELD_SLOTS = 4;
 // Verschieben: Gold pro horizontalem oder vertikalem Abstandsfeld je Seltenheit, Tausch mit Nachbarn pauschal.
 export const MOVE_STEP_COST = { common: 10, uncommon: 15, rare: 20, epic: 30 };
 export const SWAP_COST = 50;
@@ -113,12 +114,12 @@ export const PACKS = {
   joker: {
     name: 'Joker-Pack', cost: { werkzeug: 100, gold: 350 }, duration: 8 * 60000,
     extraChance: 0.4, hazardChance: 0,
-    weights: { joker_loeschen: 1, joker_verwandeln: 1, joker_schutz: 1, joker_banditenzeit: 1, joker_banditenschwaeche: 1, joker_shop: 1, joker_freizug: 1, joker_quest: 1, joker_fruchtboden: 1 },
+    weights: { joker_loeschen: 1, joker_verwandeln: 1, joker_schutz: 1, joker_banditenzeit: 1, joker_banditenschwaeche: 1, joker_shop: 1, joker_freizug: 1, joker_quest: 1, joker_fruchtboden: 1, joker_slot: 1 },
   },
   gebiet: {
     name: 'Gebiets-Joker-Pack', cost: { holz: 50, korn: 50, werkzeug: 50 }, duration: 8 * 60000,
     extraChance: 0.4, hazardChance: 0,
-    weights: { joker_gebiet: 3, joker_loeschen: 1, joker_verwandeln: 1, joker_schutz: 1, joker_banditenzeit: 1, joker_banditenschwaeche: 1, joker_shop: 1, joker_freizug: 1, joker_quest: 1, joker_fruchtboden: 1 },
+    weights: { joker_gebiet: 3, joker_loeschen: 1, joker_verwandeln: 1, joker_schutz: 1, joker_banditenzeit: 1, joker_banditenschwaeche: 1, joker_shop: 1, joker_freizug: 1, joker_quest: 1, joker_fruchtboden: 1, joker_slot: 1 },
   },
 };
 
@@ -168,6 +169,7 @@ export const JOKERS = {
   joker_quest: { name: 'Quest-Joker', icon: '📜', color: '#b88bdb', rarity: 'rare' },
   joker_fruchtboden: { name: 'Fruchtboden-Joker', icon: '🌾', color: '#b88bdb', rarity: 'rare' },
   joker_gebiet: { name: 'Gebiets-Joker', icon: '🗺️', color: '#b88bdb', rarity: 'rare' },
+  joker_slot: { name: 'Slot-Reroll-Joker', icon: '🎲', color: '#b88bdb', rarity: 'rare' },
 };
 
 export const HAZARDS = {

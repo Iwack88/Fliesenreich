@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addTile, drawCard, moveOptions, moveTile, newState, swapTiles, undoMove } from '../src/logic.js';
+import { addTile, drawCard, moveOptions, moveTile, newState, swapTiles, undoMove } from './helpers.mjs';
 
 function world() {
   const s = newState();

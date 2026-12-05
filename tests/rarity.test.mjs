@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GUARD_RADIUS, SHOP_INTERVAL, TILES } from '../src/config.js';
-import { activateGuard, addTile, advanceShop, availablePlacementSlots, buyShopCard, drawCard, guardRadius, isProtected, migrateState, newState, openPack, pairValue, placeHand, productionRates, returnHand, rollRarity, shuffleDeck, storageCapacity, tileProduction, useJoker } from '../src/logic.js';
+import { activateGuard, addTile, advanceShop, availablePlacementSlots, buyShopCard, drawCard, guardRadius, isProtected, migrateState, newState, openPack, pairValue, placeHand, productionRates, returnHand, rollRarity, shuffleDeck, storageCapacity, tileProduction, useJoker } from './helpers.mjs';
 
 test('tile rarity rolls use the agreed thresholds and leave jokers unchanged', t => {
   let value = 0;

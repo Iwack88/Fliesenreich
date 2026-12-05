@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BOT_TURN_INTERVAL, CARDS, SHOP_INTERVAL, SHOP_PRICES, SHOP_DISCOUNT } from '../src/config.js';
-import { addTile, newState, migrateState, shopStatus, advanceShop, advanceBotTurn, buyShopCard, drawCard, placeInitialBotCards, runBotTurn } from '../src/logic.js';
+import { addTile, newState, migrateState, shopStatus, advanceShop, advanceBotTurn, buyShopCard, drawCard, placeInitialBotCards, runBotTurn } from './helpers.mjs';
 
 function missingBotWoodProducer() {
   const s = newState();
@@ -218,6 +218,7 @@ test('landscape shop offers survive migration and can be purchased', () => {
 
 test('old saves keep their stock, purchase flags and timer or receive initial offers', () => {
   const s = newState();
+  migrateState(s);
   s.shop.elapsed = 180000;
   s.shop.offers[0].bought = true;
   const saved = JSON.stringify(s.shop);

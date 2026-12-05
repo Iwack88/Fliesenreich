@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { START_DECK, RARITY } from '../src/config.js';
-import { newState, addTile, availablePlacementSlots, claimFields, drawCard, inBounds, placeCells, placeHand, placeInitialBotCards, returnHand, migrateState, moveTile, undoMove, shuffleDeck, tileProduction, updateProduction, useJoker } from '../src/logic.js';
+import { newState, addTile, availablePlacementSlots, claimFields, drawCard, inBounds, placeCells, placeHand, placeInitialBotCards, returnHand, migrateState, moveTile, undoMove, shuffleDeck, tileProduction, updateProduction, useJoker } from './helpers.mjs';
 
 test('new worlds start without random landscape in the player territory', () => {
   for (const size of [32, 64]) {
@@ -141,10 +141,12 @@ test('legacy saved placement restrictions are removed without changing hand or d
   assert.equal(loaded.deckPlacementSlots, undefined);
   assert.equal(loaded.handRarity, 'epic');
   assert.deepEqual(loaded.deckRarities, ['rare']);
+  loaded.tileSlots['0,0'] = ['siedlung'];
   assert.ok(placeHand(loaded, 0, 0));
   assert.equal(loaded.tiles['0,0'].rarity, 'epic');
   drawCard(loaded);
   assert.equal(loaded.handRarity, 'rare');
+  assert.equal(migrateState(loaded), true);
   assert.equal(migrateState(loaded), false);
 });
 

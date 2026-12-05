@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PACKS } from '../src/config.js';
-import { activateGuard, addTile, fortifyTile, migrateState, newState, productionClusters, productionRates, productionWorkStatuses, tileProduction, updateProduction } from '../src/logic.js';
+import { activateGuard, addTile, fortifyTile, migrateState, newState, productionClusters, productionRates, productionWorkStatuses, tileProduction, updateProduction } from './helpers.mjs';
 
 function world() {
   const s = newState();
