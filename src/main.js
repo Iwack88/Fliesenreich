@@ -1654,8 +1654,8 @@ function showWorkshops() {
   summary.className = 'pack-chances';
   summary.textContent = `🔨 Werkzeuge: ${Math.floor(state.resources.werkzeug)}/${caps.werkzeug} · +${fmt(rates.werkzeug)} alle ${PRODUCTION_INTERVAL / 1000} Sek. · Aufträge: ${state.crafting.length}/${MAX_CRAFT_JOBS}`;
   body.appendChild(summary);
-  const workshops = Object.values(state.tiles).filter(tile => tile.type === 'workshop');
-  if (!workshops.length && !Object.values(state.tiles).some(tile => tile.type === 'rathaus')) {
+  const workshops = Object.values(state.tiles).filter(tile => tile.type === 'workshop' && tile.owner !== 'bot');
+  if (!workshops.length && !Object.values(state.tiles).some(tile => tile.type === 'rathaus' && tile.owner !== 'bot')) {
     const notice = document.createElement('p');
     notice.textContent = 'Weder Rathaus noch Workshop platziert – es entstehen keine Werkzeuge.';
     body.appendChild(notice);
