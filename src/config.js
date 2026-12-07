@@ -21,6 +21,8 @@ export const BOT_TERRITORY_FIELDS_PER_TURN = 5;
 export const SPECIAL_SLOT_SHARE = 0.08;
 export const SPECIAL_SLOT_CLEARANCE = 2;
 export const MAX_FIELD_SLOTS = 4;
+export const SLOT_REROLL_COST = 20;
+export const SLOT_REROLL_MAX_COST = 100;
 // Verschieben: Gold pro horizontalem oder vertikalem Abstandsfeld je Seltenheit, Tausch mit Nachbarn pauschal.
 export const MOVE_STEP_COST = { common: 10, uncommon: 15, rare: 20, epic: 30 };
 export const SWAP_COST = 50;

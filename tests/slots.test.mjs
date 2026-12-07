@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addTile, availablePlacementSlots, claimCandidates, claimFields, fieldSlots, inBotTerritory, migrateState, moveOptions, newState, placeHand, placeInitialBotCards, playBotCards, rerollFieldSlots, runBotTurn, swapTiles, territoryCells, tileFitsField, useJoker } from '../src/logic.js';
+import { addTile, availablePlacementSlots, claimCandidates, claimFields, fieldRerollCost, fieldSlots, inBotTerritory, migrateState, moveOptions, newState, paidFieldReroll, placeHand, placeInitialBotCards, playBotCards, rerollFieldSlots, runBotTurn, swapTiles, territoryCells, tileFitsField, useJoker } from '../src/logic.js';
 
 test('new worlds guarantee compatible slots for both starter production chains', () => {
   for (const size of [32, 64]) {
@@ -63,6 +63,53 @@ test('slot reroll joker changes an empty field and leaves invalid targets untouc
   assert.equal(result.kind, 'slots');
   assert.notDeepEqual(result.slots, ['wald']);
   assert.equal(state.hand, null);
+});
+
+test('paid rerolls increase independently per field, stop at 100 and survive reload', () => {
+  const state = newState();
+  state.gold = 1000;
+  for (const cost of [20, 40, 60, 80, 100, 100]) {
+    const before = [...fieldSlots(state, 3, 3)];
+    const gold = state.gold;
+    assert.equal(fieldRerollCost(state, 3, 3), cost);
+    assert.equal(paidFieldReroll(state, 3, 3), true);
+    assert.equal(state.gold, gold - cost);
+    assert.notDeepEqual(fieldSlots(state, 3, 3), before);
+  }
+  assert.equal(fieldRerollCost(state, 3, 2), 20);
+  const loaded = JSON.parse(JSON.stringify(state));
+  migrateState(loaded);
+  assert.equal(fieldRerollCost(loaded, 3, 3), 100);
+  assert.equal(fieldRerollCost(loaded, 3, 2), 20);
+  addTile(loaded, 'wald', 3, 3);
+  assert.equal(paidFieldReroll(loaded, 3, 3), false);
+  delete loaded.tiles['3,3'];
+  assert.equal(fieldRerollCost(loaded, 3, 3), 100);
+});
+
+test('paid rerolls reject insufficient gold and invalid fields without changing state', () => {
+  const state = newState();
+  state.gold = 19;
+  const before = structuredClone(state);
+  assert.equal(paidFieldReroll(state, 3, 3), false);
+  assert.deepEqual(state, before);
+  state.gold = 100;
+  const other = { x: state.bot.x, y: state.bot.y };
+  for (const [x, y] of [[0, 0], [4, 0], [0.5, 0], [other.x, other.y]]) {
+    assert.equal(paidFieldReroll(state, x, y), false);
+    assert.equal(state.gold, 100);
+  }
+  assert.equal(state.fieldRerolls, undefined);
+});
+
+test('free joker rerolls leave the price of the field unchanged', () => {
+  const state = newState();
+  state.gold = 100;
+  assert.equal(paidFieldReroll(state, 3, 3), true);
+  state.hand = 'joker_slot';
+  assert.equal(useJoker(state, 3, 3).kind, 'slots');
+  assert.equal(fieldRerollCost(state, 3, 3), 40);
+  assert.equal(state.gold, 80);
 });
 
 test('bot placement respects its territory field slots', () => {

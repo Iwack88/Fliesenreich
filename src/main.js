@@ -1,5 +1,5 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_TURN_INTERVAL, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, FERTILE_BONUS, START_SIZE, DEFAULT_WORLD_SIZE, WORLD_SIZES, TERRITORY_FIELD_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=55';
-import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTerritoryStatus, botPackPriority, tileAt, worldOrigin, inPlayerTerritory, inBotTerritory, territoryCells, fieldSlots, claimCandidates, canClaimField, claimFields, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, startResearch, startPackResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=76';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_TURN_INTERVAL, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, FERTILE_BONUS, START_SIZE, DEFAULT_WORLD_SIZE, WORLD_SIZES, TERRITORY_FIELD_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=56';
+import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTerritoryStatus, botPackPriority, tileAt, worldOrigin, inPlayerTerritory, inBotTerritory, territoryCells, fieldSlots, fieldRerollCost, paidFieldReroll, claimCandidates, canClaimField, claimFields, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, startResearch, startPackResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=77';
 
 const SAVE_KEY = 'fliesenreich-save-v9';
 const TILE = 96;
@@ -30,6 +30,7 @@ function initialCamera() {
 }
 let cam = initialCamera();
 let selected = null;   // angetipptes Tile (nur Info)
+let selectedField = null;
 let claimSelection = null;
 let claimPointer = null;
 let claimLastPoint = null;
@@ -246,7 +247,7 @@ window.addEventListener('keydown', (e) => {
     if (claimSelection) { cancelClaimMode(); e.preventDefault(); return; }
     if (moveMode) { cancelMove(); e.preventDefault(); return; }
     closeOverlay();
-    if (selected) { selected = null; updatePanel(); }
+    if (selected || selectedField) { selected = null; selectedField = null; updatePanel(); }
   } else return;
   e.preventDefault();
 });
@@ -302,6 +303,7 @@ $('btn-territory').onclick = () => {
   if (!state.research.completed) { toast('Erforsche zuerst den Feldkauf'); return; }
   if (state.hand || moveMode) { toast('Beende zuerst die Karten- oder Tile-Aktion'); return; }
   selected = null;
+  selectedField = null;
   updatePanel();
   claimSelection = [];
   $('territory-panel').hidden = false;
@@ -359,8 +361,8 @@ function onTap(sx, sy) {
   }
   if (moveMode) { handleMoveTap(c); return; }
   selected = tileAt(state, c.x, c.y) || null;
+  selectedField = !selected && inPlayerTerritory(state, c.x, c.y) && fieldSlots(state, c.x, c.y) ? c : null;
   refreshTargets();
-  updatePanel();
 }
 
 // Hält Verschiebe-Ziele aktuell, z. B. nach Produktion, Banditen oder Goldänderungen.
@@ -602,6 +604,9 @@ function previewBuffText() {
 function updatePanel() {
   const panel = $('panel');
   const hand = state.hand && CARDS[state.hand];
+  if (state.hand || moveMode || claimSelection || selected ||
+      (selectedField && (!inPlayerTerritory(state, selectedField.x, selectedField.y) ||
+        tileAt(state, selectedField.x, selectedField.y)))) selectedField = null;
   $('btn-cancel-move').hidden = !moveMode;
   if (hand) {
     panel.classList.remove('hidden');
@@ -647,6 +652,33 @@ function updatePanel() {
 
 function updateTilePopup() {
   const el = $('tile-popup');
+  if (selectedField && !state.hand && !moveMode && !claimSelection) {
+    const { x, y } = selectedField;
+    const categories = { landschaft: 'Landschaft', industrie: 'Industrie', siedlung: 'Siedlung', verteidigung: 'Verteidigung' };
+    const names = fieldSlots(state, x, y).map(slot => TILES[slot]?.name || categories[slot] || slot);
+    const cost = fieldRerollCost(state, x, y);
+    el.innerHTML = `<div class="head"><b>🎲 Feld ${x}, ${y}</b><button id="field-close" aria-label="Feld schließen">✕</button></div>` +
+      `<div>Slots: ${names.join(', ')}</div><button id="field-reroll" class="tile-fortify" ${state.gold < cost ? 'disabled' : ''}>🎲 Slots neu würfeln · ${cost} ${GOLD_ICON}</button>`;
+    const top = Math.max($('hud').getBoundingClientRect().bottom, $('queue-wrap').getBoundingClientRect().bottom) + 8;
+    el.style.top = `${top}px`;
+    el.style.maxHeight = `calc(100vh - ${top + 8}px)`;
+    el.classList.remove('hidden');
+    $('field-close').onclick = () => { selectedField = null; updatePanel(); };
+    $('field-reroll').onclick = () => {
+      syncBandits();
+      syncProduction();
+      const price = fieldRerollCost(state, x, y);
+      if (!paidFieldReroll(state, x, y)) {
+        toast(state.gold < price ? `Nicht genug Gold – ${price} ${GOLD_ICON} nötig` : 'Feld kann nicht neu gewürfelt werden');
+        refreshTargets();
+        return;
+      }
+      save();
+      refreshTargets();
+      toast(`Slots neu gewürfelt · −${price} ${GOLD_ICON}`);
+    };
+    return;
+  }
   if (!selected || state.hand || moveMode) { el.classList.add('hidden'); return; }
   const def = TILES[selected.type];
   if (selected.owner === 'bot') {
@@ -846,6 +878,7 @@ function drawNextCard(index) {
   syncProduction();
   const card = drawCard(state, Date.now(), index);
   if (!card) { toast(state.hand ? 'Erst die Karte einsetzen' : 'Keine Karten – stelle ein Pack her'); return; }
+  selectedField = null;
   moveMode = null;
   movePreview = null;
   if (card === 'joker_banditenzeit') {
@@ -1034,6 +1067,7 @@ $('btn-new-game').onclick = () => {
     queueKey = '';
     cam = initialCamera();
     selected = null;
+    selectedField = null;
     moveMode = null;
     movePreview = null;
     previewBuffCache = null;
@@ -2407,16 +2441,18 @@ function draw() {
     ctx.restore();
   }
 
-  const categoryLabels = { landschaft: 'La', industrie: 'In', siedlung: 'Si', verteidigung: 'Ve' };
-  for (const [x, y] of territoryCells(state)) {
-    if (tileAt(state, x, y)) continue;
-    const slots = fieldSlots(state, x, y);
-    if (!slots?.length) continue;
-    const label = slots.map(slot => {
-      const tile = TILES[slot];
-      return tile ? tile.icon || tile.name.slice(0, 2) : categoryLabels[slot] || '?';
-    }).join(' ');
-    drawBadge((x + 0.5) * TILE, (y + 0.82) * TILE, label, 'rgba(20,35,45,.8)', 0.65);
+  if (showGrid || (TILES[state.hand] && state.hand !== 'banditen')) {
+    const categoryLabels = { landschaft: 'La', industrie: 'In', siedlung: 'Si', verteidigung: 'Ve' };
+    for (const [x, y] of territoryCells(state)) {
+      if (tileAt(state, x, y)) continue;
+      const slots = fieldSlots(state, x, y);
+      if (!slots?.length) continue;
+      const label = slots.map(slot => {
+        const tile = TILES[slot];
+        return tile ? tile.icon || tile.name.slice(0, 2) : categoryLabels[slot] || '?';
+      }).join(' ');
+      drawBadge((x + 0.5) * TILE, (y + 0.82) * TILE, label, 'rgba(20,35,45,.8)', 0.65);
+    }
   }
 
   for (const [x, y] of availablePlacementSlots(state)) {
@@ -2585,6 +2621,11 @@ function draw() {
     ctx.lineWidth = 4;
     ctx.strokeRect(selected.x * TILE, selected.y * TILE, TILE, TILE);
   }
+  if (selectedField && !state.hand && !moveMode && !claimSelection) {
+    ctx.strokeStyle = '#ffeb3b';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(selectedField.x * TILE, selectedField.y * TILE, TILE, TILE);
+  }
 
   for (const tile of tiles) if (tile.type === 'banditen' && tile.target) drawBanditArrow(tile);
   if ((selected || activeFilter) && !state.hand) {
@@ -2666,6 +2707,7 @@ setInterval(() => {
   if (advanceQuest(state)) save();
   syncBandits();
   syncProduction();
+  if (selectedField && $('field-reroll')) $('field-reroll').disabled = state.gold < fieldRerollCost(state, selectedField.x, selectedField.y);
   updateWarehouse();
   updateShopView();
   updateResearchView();
