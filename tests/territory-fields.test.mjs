@@ -37,7 +37,7 @@ test('claims reject world edges, opponents, occupied and reserved cells', () => 
     s.gold = s.bot.gold = 100;
     assert.equal(canClaimField(s, -5, 0), false);
     assert.equal(claimFields(s, [{ x: s.bot.x, y: s.bot.y }]), false);
-    for (const kind of ['tile', 'specialSlots', 'protectedFields', 'fertileFields']) {
+    for (const kind of ['tile', 'specialSlots', 'protectedFields']) {
       const state = structuredClone(s);
       if (kind === 'tile') addTile(state, 'wald', 4, 0);
       else state[kind]['4,0'] = true;

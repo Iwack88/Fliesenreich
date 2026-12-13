@@ -52,6 +52,16 @@ test('legacy saves preserve tiles and migrate compatible slots onto occupied fie
   assert.equal(migrateState(loaded), false);
 });
 
+test('migration removes legacy fertile fields and keeps slot rerolls', () => {
+  const state = newState();
+  state.fertileFields = { '3,3': true };
+  state.fieldRerolls = { '3,3': 2 };
+  assert.equal(migrateState(state), true);
+  assert.equal('fertileFields' in state, false);
+  assert.equal(state.fieldRerolls['3,3'], 2);
+  assert.equal(fieldRerollCost(state, 3, 3), 60);
+});
+
 test('slot reroll joker changes an empty field and leaves invalid targets untouched', () => {
   const state = newState();
   state.tileSlots['3,3'] = ['wald'];

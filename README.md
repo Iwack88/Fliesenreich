@@ -26,7 +26,7 @@ Die Ziele und ihre Reihenfolge stehen in `BOT_GOALS`, die benötigten Produzente
 
 Bei Änderungen an Bot-Ablauf oder Prioritäten ist diese Übersicht mit zu aktualisieren.
 
-Der Bot setzt Joker ein, wenn sie einen konkreten Vorteil für sein Gebiet bringen: Gebiets-Joker für je ein kostenloses angrenzendes Feld, Schutz- und Banditen-Joker nur bei einer Bedrohung durch Camps, Fruchtboden nur mit einer passenden Windmühlenkarte, Slot-Reroll nur wenn keine eigene Tile-Karte auf ein freies Feld passt, Löschen nur nahe voller Kapazität und Verwandeln nur, wenn dadurch eine fehlende Produktionskette verbessert wird. Beim Slot-Reroll erhält das Feld garantiert einen passenden Slot für mindestens eine eigene Karte. Fruchtbarer Boden steigert auch die Kornproduktion eigener Bot-Windmühlen. Freizug-, Shop- und Quest-Joker bleiben im Vorrat, da sie sonst Spielerbewegungen, Shop oder Questbelohnungen beeinflussen würden.
+Der Bot setzt Joker ein, wenn sie einen konkreten Vorteil für sein Gebiet bringen: Gebiets-Joker für je ein kostenloses angrenzendes Feld, Schutz- und Banditen-Joker nur bei einer Bedrohung durch Camps, Slot-Reroll nur wenn keine eigene Tile-Karte auf ein freies Feld passt, Löschen nur nahe voller Kapazität und Verwandeln nur, wenn dadurch eine fehlende Produktionskette verbessert wird. Beim Slot-Reroll erhält das Feld garantiert einen passenden Slot für mindestens eine eigene Karte. Freizug-, Shop- und Quest-Joker bleiben im Vorrat, da sie sonst Spielerbewegungen, Shop oder Questbelohnungen beeinflussen würden.
 
 In seiner aktiven Runde aktiviert der Bot kostenlos seine eigenen Wachtürme, auch neu platzierte. Sie vertreiben dabei benachbarte Banditencamps und verstärken angrenzende eigene Tiles dauerhaft nach denselben Regeln wie Spieler-Wachtürme. Bereits aktive Türme und Spieler-Türme bleiben unverändert. Im Dev-Menü ist die Anzahl aktiver Bot-Wachtürme sichtbar.
 
@@ -61,8 +61,6 @@ Alle baubaren Tiles haben zunächst Common als Basis. Beim Erhalt einer Karte wi
 Die vier Stufen haben die Stärke 1 bis 4. Sie erhöhen die Leistung von Holzfällern, Windmühlen, Tavernen, Workshops, Eisenschmelzen und Waffenschmieden sowie den Lagerplatz entsprechend. Forste, Felder, Häuser, Eisenminen und Werkzeugschmieden verbessern mit ihrer Seltenheit stattdessen den Ertrag des benachbarten Gebäudes. Der Nachbarschaftsradius bleibt unverändert. Gras, Erde, Wasser und Berge erhalten vorerst keine Funktion. Wachtürme schützen unabhängig von der Seltenheit direkt angrenzende Tiles.
 
 **✨ Spezial-Bauplätze:** Etwa 8 % der freien Felder sind zufällig Spezial-Bauplätze; direkt um den Startbereich liegen keine. Beim Erweitern der Welt kommen im neuen Bereich weitere hinzu. Im Verschiebe-Modus sind sie golden (erreichbar) bzw. gestrichelt markiert; auch freie Plätze für eine Tile-Karte werden golden hervorgehoben. Ein dort platziertes oder dorthin verschobenes Tile steigt eine Seltenheitsstufe auf (Epic bleibt Epic). Danach ist der Bauplatz verbraucht.
-
-**🌾 Fruchtbarer Boden:** Der Fruchtboden-Joker verwandelt ein freies Feld im eigenen Gebiet dauerhaft in fruchtbaren Boden. Eine Windmühle darauf erzeugt 25 % mehr Korn einschließlich Seltenheitsbonus, auch im Notbetrieb und offline. Andere Tiles erhalten keinen Bonus. Der Boden bleibt beim Verschieben, Löschen oder bei Banditenübernahme erhalten; auch ein Spezial-Bauplatz kann zugleich fruchtbar sein. Der Joker ist im Joker-Pack und im zufälligen Karten-Shop erhältlich.
 
 ## Verschieben und Tauschen
 

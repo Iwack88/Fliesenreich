@@ -1,4 +1,4 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, BOT_TURN_INTERVAL, BOT_TERRITORY_WARNING_RATIO, BOT_TERRITORY_FIELDS_PER_TURN, TERRITORY_FIELD_COST, BOT_DIFFICULTIES, BOT_GOALS, BOT_PACKS, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, FERTILE_BONUS, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, WORLD_SIZES, BOT_START, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MAX_FIELD_SLOTS, SLOT_REROLL_COST, SLOT_REROLL_MAX_COST, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, DECK_CAPACITY, MAX_CRAFT_JOBS } from './config.js?v=56';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, BOT_TURN_INTERVAL, BOT_TERRITORY_WARNING_RATIO, BOT_TERRITORY_FIELDS_PER_TURN, TERRITORY_FIELD_COST, BOT_DIFFICULTIES, BOT_GOALS, BOT_PACKS, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, WORLD_SIZES, BOT_START, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MAX_FIELD_SLOTS, SLOT_REROLL_COST, SLOT_REROLL_MAX_COST, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, DECK_CAPACITY, MAX_CRAFT_JOBS } from './config.js?v=57';
 
 const key = (x, y) => `${x},${y}`;
 export const DIRS4 = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -101,7 +101,6 @@ export function newState(worldSize = WORLD_SIZE) {
   s.bot.shop = { elapsed: 0, round: 0, offers: [] };
   refreshShop(s.bot);
   s.protectedFields = {};
-  s.fertileFields = {};
   const startX = s.playerOrigin.x + START_SIZE / 2;
   const startY = s.playerOrigin.y + START_SIZE / 2;
   addTile(s, START_TILE, startX, startY);
@@ -237,10 +236,7 @@ export function migrateState(s, now = Date.now()) {
     s.protectedFields = {};
     changed = true;
   }
-  if (!s.fertileFields) {
-    s.fertileFields = {};
-    changed = true;
-  }
+  if ('fertileFields' in s) { delete s.fertileFields; changed = true; }
   if ('handPlacementSlots' in s) {
     delete s.handPlacementSlots;
     changed = true;
@@ -541,7 +537,7 @@ export function canClaimField(s, x, y, owner = 'player', selected = new Set()) {
   if (!Number.isInteger(x) || !Number.isInteger(y) || !inWorld(s, x, y)) return false;
   const field = key(x, y);
   if (selected.has(field) || inPlayerTerritory(s, x, y) || inBotTerritory(s, x, y) ||
-      tileAt(s, x, y) || s.specialSlots?.[field] || s.protectedFields?.[field] || s.fertileFields?.[field]) return false;
+      tileAt(s, x, y) || s.specialSlots?.[field] || s.protectedFields?.[field]) return false;
   const owns = owner === 'bot' ? inBotTerritory : inPlayerTerritory;
   return DIRS4.some(([dx, dy]) => owns(s, x + dx, y + dy) || selected.has(key(x + dx, y + dy)));
 }
@@ -820,7 +816,7 @@ function botPlacementOptions(s, bot, cards, simulated, limit, preferredTypes = n
       const score = neighbors.reduce((sum, tile) => {
         const supplier = chain?.supplier === tile.type || SUPPLY_CHAINS[tile.type]?.supplier === type;
         return sum + pairValue(candidate, tile) + (supplier ? 4 : 0);
-      }, type === 'windmuehle' && s.fertileFields?.[key(x, y)] ? 8 : 0);
+      }, 0);
       const distance = Math.abs(x - bot.x) + Math.abs(y - bot.y);
       addOption({ index: i, type, x, y, rarity, score, distance, tile: candidate });
     }
@@ -893,23 +889,6 @@ function botJokerTarget(s, joker) {
       if (target?.owner === 'bot' && !isProtected(s, target.x, target.y)) return target;
     }
   }
-  if (joker === 'joker_fruchtboden') {
-    if (!bot.deck.includes('windmuehle')) return null;
-    const fields = Object.values(s.tiles).filter(tile => tile.owner === 'bot' && tile.type === 'feld');
-    let best = null;
-    for (const [x, y] of territoryCells(s, 'bot')) {
-      const field = key(x, y);
-      if (tileAt(s, x, y) || s.fertileFields?.[field]) continue;
-      const adjacentFields = fields.filter(tile => Math.abs(tile.x - x) <= 1 && Math.abs(tile.y - y) <= 1);
-      if (adjacentFields.length < MIN_SUPPLIERS) continue;
-      const distance = Math.abs(x - bot.x) + Math.abs(y - bot.y);
-      if (!best || adjacentFields.length > best.count ||
-          (adjacentFields.length === best.count && distance < best.distance)) {
-        best = { x, y, count: adjacentFields.length, distance };
-      }
-    }
-    return best;
-  }
   if (joker === 'joker_loeschen') {
     const status = botTerritoryStatus(s);
     if (status.occupied / status.capacity < BOT_TERRITORY_WARNING_RATIO) return null;
@@ -966,10 +945,6 @@ function playBotJokers(s) {
         s.protectedFields ||= {};
         s.protectedFields[key(target.x, target.y)] = true;
         planBandits(s);
-        applied = true;
-      } else if (joker === 'joker_fruchtboden' && target) {
-        s.fertileFields ||= {};
-        s.fertileFields[key(target.x, target.y)] = true;
         applied = true;
       } else if (joker === 'joker_loeschen' && target) {
         delete s.tiles[key(target.x, target.y)];
@@ -1339,15 +1314,6 @@ export function useJoker(s, x, y, now = Date.now()) {
     return { kind: 'territory', x, y };
   }
   if (!inPlayerTerritory(s, x, y) || tile?.owner === 'bot') return null;
-  if (s.hand === 'joker_fruchtboden') {
-    if (!Number.isInteger(x) || !Number.isInteger(y) || tile || s.fertileFields?.[key(x, y)]) return null;
-    s.fertileFields ||= {};
-    s.fertileFields[key(x, y)] = true;
-    s.hand = null;
-    s.handRarity = null;
-    recordQuestEvent(s, 'joker', now);
-    return { kind: 'fertile', x, y };
-  }
   if (s.hand === 'joker_slot') {
     if (!tile && rerollFieldSlots(s, x, y)) {
       s.hand = null;
@@ -1420,10 +1386,7 @@ function tileProductionForOwner(s, tile, owner) {
     } else {
       base[chain.resource] = SUPPLIER_OUTPUT * strength * required * (chain.emergencyRate ?? EMERGENCY_RATE);
     }
-    const soilBonus = tile.type === 'windmuehle' && s.fertileFields?.[key(tile.x, tile.y)]
-      ? (base.korn + bonus.korn) * FERTILE_BONUS : 0;
-    bonus.korn += soilBonus;
-    return { base, bonus, supply: { supplier: chain.supplier, count: suppliers.length, required, active }, ...(soilBonus ? { soilBonus } : {}) };
+    return { base, bonus, supply: { supplier: chain.supplier, count: suppliers.length, required, active } };
   }
   if (tile.type === 'rathaus') {
     base.gold = TOWN_HALL_OUTPUT.gold;

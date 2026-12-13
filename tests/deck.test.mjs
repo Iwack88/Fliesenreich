@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BANDIT_INTERVAL, BOT_GOALS, BOT_PACKS, BOT_TURN_INTERVAL, CARDS, DECK_CAPACITY, PACKS, SUPPLY_CHAINS, TILES } from '../src/config.js?v=56';
+import { BANDIT_INTERVAL, BOT_GOALS, BOT_PACKS, BOT_TURN_INTERVAL, CARDS, DECK_CAPACITY, PACKS, SUPPLY_CHAINS, TILES } from '../src/config.js?v=57';
 import { addTile, advanceBotTurn, botPackPriority, botProductionRates, buyShopCard, cardCount, canDeleteCard, deleteNextCard, drawCard, migrateState, newState as createState, openPack, placeInitialBotCards, returnHand, runBotTurn, updateBotProduction } from './helpers.mjs';
 
 function newState(...args) {
@@ -372,32 +372,6 @@ test('bot uses its bandit jokers only when its territory is threatened', () => {
   camp.charges = 1;
   assert.equal(runBotTurn(s), false);
   assert.deepEqual(s.bot.deck, ['joker_banditenzeit', 'joker_banditenschwaeche']);
-});
-
-test('bot plants fertile ground for an upcoming windmill and gains its production bonus', () => {
-  const s = newState();
-  addTile(s, 'feld', 53, 53, 'common', 'bot');
-  addTile(s, 'feld', 54, 53, 'common', 'bot');
-  s.bot.deck = ['joker_fruchtboden', 'windmuehle'];
-  s.bot.deckRarities = ['rare', 'common'];
-  s.bot.roundPending = true;
-  assert.equal(runBotTurn(s, Date.now(), { manageEconomy: false }), true);
-  const windmill = Object.values(s.tiles).find(tile => tile.owner === 'bot' && tile.type === 'windmuehle');
-  assert.ok(windmill);
-  assert.equal(s.fertileFields[`${windmill.x},${windmill.y}`], true);
-  assert.equal(botProductionRates(s).korn, 5);
-  assert.deepEqual(s.bot.deck, []);
-});
-
-test('bot saves the fertile-ground joker until a windmill can use it', () => {
-  const s = newState();
-  addTile(s, 'feld', 53, 53, 'common', 'bot');
-  addTile(s, 'feld', 54, 53, 'common', 'bot');
-  s.bot.deck = ['joker_fruchtboden'];
-  s.bot.deckRarities = ['rare'];
-  assert.equal(runBotTurn(s), false);
-  assert.deepEqual(s.bot.deck, ['joker_fruchtboden']);
-  assert.deepEqual(s.fertileFields, {});
 });
 
 test('bot deletes an unpaired landscape tile only when its territory is nearly full', () => {

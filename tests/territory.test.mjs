@@ -182,7 +182,7 @@ test('expansion lets the bot place cards waiting for space', () => {
 });
 
 test('bot avoids occupied and reserved fields when expanding', () => {
-  for (const kind of ['tile', 'specialSlots', 'protectedFields', 'fertileFields']) {
+  for (const kind of ['tile', 'specialSlots', 'protectedFields']) {
     const s = newState();
     placeInitialBotCards(s);
     fillBotTo(s, 48);

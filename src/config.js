@@ -5,7 +5,6 @@ export const START_GOLD = 100;
 export const DELETE_CARD_REWARD = 10; // Gold fürs Löschen der nächsten Karte
 export const FORTIFY_COST = 1;
 export const WEAPON_IRON_COST = 5;
-export const FERTILE_BONUS = 0.25;
 export const UNDELETABLE_CARDS = ['banditen', 'banditen_niete', 'berge', 'gras', 'wasser', 'erde', 'rathaus'];
 export const SHUFFLE_COST = 5; // Gold pro Shuffle
 export const START_SIZE = 8;
@@ -116,12 +115,12 @@ export const PACKS = {
   joker: {
     name: 'Joker-Pack', cost: { werkzeug: 100, gold: 350 }, duration: 8 * 60000,
     extraChance: 0.4, hazardChance: 0,
-    weights: { joker_loeschen: 1, joker_verwandeln: 1, joker_schutz: 1, joker_banditenzeit: 1, joker_banditenschwaeche: 1, joker_shop: 1, joker_freizug: 1, joker_quest: 1, joker_fruchtboden: 1, joker_slot: 1 },
+    weights: { joker_loeschen: 1, joker_verwandeln: 1, joker_schutz: 1, joker_banditenzeit: 1, joker_banditenschwaeche: 1, joker_shop: 1, joker_freizug: 1, joker_quest: 1, joker_slot: 1 },
   },
   gebiet: {
     name: 'Gebiets-Joker-Pack', cost: { holz: 50, korn: 50, werkzeug: 50 }, duration: 8 * 60000,
     extraChance: 0.4, hazardChance: 0,
-    weights: { joker_gebiet: 3, joker_loeschen: 1, joker_verwandeln: 1, joker_schutz: 1, joker_banditenzeit: 1, joker_banditenschwaeche: 1, joker_shop: 1, joker_freizug: 1, joker_quest: 1, joker_fruchtboden: 1, joker_slot: 1 },
+    weights: { joker_gebiet: 3, joker_loeschen: 1, joker_verwandeln: 1, joker_schutz: 1, joker_banditenzeit: 1, joker_banditenschwaeche: 1, joker_shop: 1, joker_freizug: 1, joker_quest: 1, joker_slot: 1 },
   },
 };
 
@@ -169,7 +168,6 @@ export const JOKERS = {
   joker_shop: { name: 'Shop-Refresh-Joker', icon: '🔄', color: '#b88bdb', rarity: 'rare' },
   joker_freizug: { name: 'Freizug-Joker', icon: '🧭', color: '#b88bdb', rarity: 'rare' },
   joker_quest: { name: 'Quest-Joker', icon: '📜', color: '#b88bdb', rarity: 'rare' },
-  joker_fruchtboden: { name: 'Fruchtboden-Joker', icon: '🌾', color: '#b88bdb', rarity: 'rare' },
   joker_gebiet: { name: 'Gebiets-Joker', icon: '🗺️', color: '#b88bdb', rarity: 'rare' },
   joker_slot: { name: 'Slot-Reroll-Joker', icon: '🎲', color: '#b88bdb', rarity: 'rare' },
 };
