@@ -1,5 +1,5 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_TURN_INTERVAL, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, START_SIZE, DEFAULT_WORLD_SIZE, WORLD_SIZES, TERRITORY_FIELD_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=57';
-import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTerritoryStatus, botPackPriority, tileAt, worldOrigin, inPlayerTerritory, inBotTerritory, territoryCells, fieldSlots, fieldRerollCost, paidFieldReroll, claimCandidates, canClaimField, claimFields, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, startResearch, startPackResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=78';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, START_SIZE, DEFAULT_WORLD_SIZE, WORLD_SIZES, TERRITORY_FIELD_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=58';
+import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTurnInterval, botTerritoryStatus, botPackPriority, tileAt, worldOrigin, inPlayerTerritory, inBotTerritory, territoryCells, fieldSlots, fieldRerollCost, paidFieldReroll, claimCandidates, canClaimField, claimFields, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, startResearch, startPackResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=79';
 
 const SAVE_KEY = 'fliesenreich-save-v9';
 const TILE = 96;
@@ -1086,7 +1086,7 @@ function showDevMenu() {
     const button = document.createElement('button');
     button.className = 'dev-difficulty-option';
     button.dataset.botDifficulty = id;
-    button.textContent = `${difficulty.name} · +${difficulty.resourceBonus} Ressourcen`;
+    button.textContent = `${difficulty.name} · ${formatTime(difficulty.turnInterval)} · +${difficulty.resourceBonus} Ressourcen`;
     button.classList.toggle('active', state.bot?.difficulty === id);
     button.onclick = () => {
       if (!setBotDifficulty(state, id)) return;
@@ -1108,7 +1108,7 @@ function showDevMenu() {
   nextTurn.onclick = () => {
     syncBandits();
     syncProduction();
-    if (!advanceBotTurn(state, BOT_TURN_INTERVAL - (state.bot.roundElapsed || 0))) return;
+    if (!advanceBotTurn(state, botTurnInterval(state) - (state.bot.roundElapsed || 0))) return;
     save();
     if (selected && tileAt(state, selected.x, selected.y) !== selected) selected = null;
     refreshTargets();
@@ -1199,7 +1199,7 @@ function updateDevStatus() {
     `Bot-Shop: ${formatTime(shopStatus(bot).remaining)} · ${bot.shop.offers.map(offer => `${CARDS[offer.card].name} (${offer.bought ? 'verkauft' : `${offer.price} ${GOLD_ICON}`})`).join(', ')}`,
     `Letzter Bot-Shopkauf: ${bot.lastShopPurchase ? `${CARDS[bot.lastShopPurchase.card].name} · ${bot.lastShopPurchase.price} ${GOLD_ICON}` : 'noch keiner'}`,
     `Pack-Priorität: ${packPlan} · ${packPriority.reason}${needed}`,
-    `Nächste Runde: ${formatTime(BOT_TURN_INTERVAL - (bot.roundElapsed || 0))} · ${bot.roundPending ? 'Karten warten auf Platzierung' : 'keine Karten ausstehend'}`,
+    `Nächste Runde: ${formatTime(botTurnInterval(state) - (bot.roundElapsed || 0))} · ${bot.roundPending ? 'Karten warten auf Platzierung' : 'keine Karten ausstehend'}`,
     `Letzte Kartenplatzierung (${bot.turnCount || 0}): ${lastTurn}`,
     ...resources.map(([name, amount]) => `${name}: ${fmt(amount)}`),
   ].join('\n');
@@ -1814,7 +1814,7 @@ function syncBandits() {
   activeSince = now;
   if (!elapsed) return;
   const botTurns = state.bot?.turnCount || 0;
-  if ((state.bot?.roundElapsed || 0) + elapsed >= BOT_TURN_INTERVAL ||
+  if ((state.bot?.roundElapsed || 0) + elapsed >= botTurnInterval(state) ||
       state.banditElapsed + elapsed >= BANDIT_INTERVAL) syncProduction();
   advanceShop(state.bot, elapsed);
   const botRound = advanceBotTurn(state, elapsed);

@@ -30,9 +30,9 @@ export const DECK_CAPACITY = 6;
 export const BOT_TURN_INTERVAL = 30 * 60 * 1000;
 export const BOT_TERRITORY_WARNING_RATIO = 0.75;
 export const BOT_DIFFICULTIES = {
-  easy: { name: 'Easy', resourceBonus: 0, lookAhead: 0 },
-  medium: { name: 'Medium', resourceBonus: 500, lookAhead: 1 },
-  hard: { name: 'Hard', resourceBonus: 1000, lookAhead: 2 },
+  easy: { name: 'Easy', resourceBonus: 0, lookAhead: 0, turnInterval: 30 * 60 * 1000 },
+  medium: { name: 'Medium', resourceBonus: 500, lookAhead: 1, turnInterval: 15 * 60 * 1000 },
+  hard: { name: 'Hard', resourceBonus: 1000, lookAhead: 2, turnInterval: 10 * 60 * 1000 },
 };
 export const INSTANT_JOKERS = ['joker_banditenzeit', 'joker_banditenschwaeche', 'joker_shop', 'joker_freizug', 'joker_quest'];
 export const LAND_TYPES = ['gras', 'erde', 'wasser', 'berge'];

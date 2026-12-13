@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BOT_TURN_INTERVAL, PRODUCTION_INTERVAL, RESEARCH_COST, RESEARCH_DURATION, START_DECK, START_GOLD, START_RESOURCES } from '../src/config.js';
-import { activateGuard, addTile, advanceBotTurn, botProductionRates, botStorageCapacity, botTerritoryStatus, claimFields, drawCard, inBotTerritory, inPlayerTerritory, migrateState, moveOptions, moveTile, newState as createState, pairValue, partnersOf, placeHand, placeInitialBotCards, playBotCards, planBandits, productionRates, runBotTurn, setBotDifficulty, storageCapacity, territoryCells, tileProduction, updateBotProduction, useJoker, worldOrigin } from './helpers.mjs';
+import { activateGuard, addTile, advanceBotTurn, botProductionRates, botStorageCapacity, botTerritoryStatus, botTurnInterval, claimFields, drawCard, inBotTerritory, inPlayerTerritory, migrateState, moveOptions, moveTile, newState as createState, pairValue, partnersOf, placeHand, placeInitialBotCards, playBotCards, planBandits, productionRates, runBotTurn, setBotDifficulty, storageCapacity, territoryCells, tileProduction, updateBotProduction, useJoker, worldOrigin } from './helpers.mjs';
 
 function newState(...args) {
   const state = createState(...args);
@@ -476,13 +476,18 @@ test('bot keeps playable cards when its territory has no open field', () => {
 test('bot difficulty can change live and replaces instead of stacking resource bonuses', () => {
   const s = newState();
   assert.equal(s.bot.difficulty, 'easy');
+  assert.equal(botTurnInterval(s), 30 * 60 * 1000);
+  s.bot.roundElapsed = 1000;
   assert.equal(setBotDifficulty(s, 'medium'), true);
   assert.equal(s.bot.difficulty, 'medium');
+  assert.equal(botTurnInterval(s), 15 * 60 * 1000);
+  assert.equal(s.bot.roundElapsed, 0);
   assert.equal(s.bot.resourceBonusApplied, 500);
   assert.equal(s.bot.gold, START_GOLD + 500);
   assert.equal(s.bot.resources.holz, START_RESOURCES.holz + 500);
   assert.equal(setBotDifficulty(s, 'hard'), true);
   assert.equal(s.bot.difficulty, 'hard');
+  assert.equal(botTurnInterval(s), 10 * 60 * 1000);
   assert.equal(s.bot.resourceBonusApplied, 1000);
   assert.equal(s.bot.gold, START_GOLD + 1000);
   assert.equal(s.bot.resources.holz, START_RESOURCES.holz + 1000);
@@ -505,6 +510,17 @@ test('difficulty migration defaults old saves to easy and preserves bot progress
   assert.equal(s.bot.resourceBonusApplied, 0);
   assert.equal(s.bot.gold, 123);
   assert.equal(s.bot.resources.holz, 45);
+});
+
+test('medium and hard bot rounds use 15 and 10 minute intervals', () => {
+  for (const [difficulty, interval] of [['medium', 15 * 60 * 1000], ['hard', 10 * 60 * 1000]]) {
+    const s = newState();
+    assert.equal(setBotDifficulty(s, difficulty), true);
+    assert.equal(botTurnInterval(s), interval);
+    assert.equal(advanceBotTurn(s, interval - 1), false);
+    assert.equal(advanceBotTurn(s, 1), true);
+    assert.equal(s.bot.roundElapsed, 0);
+  }
 });
 
 test('field purchases grow from the corner and preserve the original territory', () => {
