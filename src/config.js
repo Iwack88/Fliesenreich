@@ -43,16 +43,18 @@ export const START_DECK = { wald: 2, feld: 2, holzfaeller: 1, windmuehle: 1 };
 export const BASE_CAPACITY = { gold: 300, holz: 100, korn: 100, werkzeug: 100, eisen: 100, waffen: 100 };
 export const MAX_CRAFT_JOBS = 30; // gleichzeitig laufende Aufträge
 export const RESOURCE_CHAINS = {
-  holz: ['wald', 'holzfaeller', 'lagerhalle'],
-  korn: ['feld', 'windmuehle', 'kornlager'],
-  gold: ['haus', 'taverne', 'goldlager'],
+  holz: ['wald', 'holzfaeller', 'lager'],
+  korn: ['feld', 'windmuehle', 'lager'],
+  gold: ['haus', 'taverne', 'lager'],
   werkzeug: ['werkzeugschmiede', 'workshop'],
   forschung: ['haus', 'schule'],
   eisen: ['eisenmine', 'eisenschmelze'],
   waffen: ['eisenmine', 'eisenschmelze', 'waffenschmiede'],
+  bier: ['feld', 'windmuehle', 'lager', 'brauerei'],
 };
 export const STORAGE_BONUS = 50;
 export const START_RESOURCES = { holz: 8, korn: 8, werkzeug: 30, forschung: 0, eisen: 0, waffen: 0 };
+export const LAGER_BONUS = 10;
 export const PRODUCTION_INTERVAL = 10000;
 export const BANDIT_INTERVAL = 10 * 60 * 1000;
 export const BANDIT_CHARGES = 3;
@@ -100,27 +102,27 @@ export const PACKS = {
   natur: {
     name: 'Landschafts-Pack', cost: { werkzeug: 30, holz: 30, korn: 25 }, duration: 4 * 60000,
     extraChance: 0.4, hazardChance: 0,
-    weights: { wald: 32, feld: 32, haus: 14, lagerhalle: 6, kornlager: 6, goldlager: 3, werkzeugschmiede: 3, joker_schutz: 2, joker_banditenzeit: 1, joker_shop: 1, ...LAND_WEIGHTS },
+    weights: { wald: 32, feld: 32, haus: 14, lager: 8, weg: 8, werkzeugschmiede: 3, joker_schutz: 2, joker_banditenzeit: 1, joker_shop: 1, ...LAND_WEIGHTS },
   },
   basis: {
     name: 'Entdecker-Pack', cost: { werkzeug: 50, holz: 55, korn: 45 }, duration: 8 * 60000,
     extraChance: 0.4, hazardChance: 0,
-    weights: { holzfaeller: 18, windmuehle: 18, wald: 8, feld: 8, werkzeugschmiede: 8, workshop: 7, eisenmine: 10, eisenschmelze: 7, waffenschmiede: 7, lagerhalle: 7, kornlager: 7, taverne: 5, joker_loeschen: 4, joker_verwandeln: 4, joker_schutz: 2, joker_freizug: 4, ...LAND_WEIGHTS },
+    weights: { holzfaeller: 18, windmuehle: 18, wald: 8, feld: 8, werkzeugschmiede: 8, workshop: 7, eisenmine: 10, eisenschmelze: 7, waffenschmiede: 7, lager: 8, weg: 10, brauerei: 8, taverne: 5, joker_loeschen: 4, joker_loesch_strasse: 3, joker_verwandeln: 4, joker_schutz: 2, joker_freizug: 4, ...LAND_WEIGHTS },
   },
   humancity: {
     name: 'HumanCity-Pack', cost: { werkzeug: 70, holz: 75, korn: 55 }, duration: 12 * 60000,
     extraChance: 0.4, hazardChance: 0,
-    weights: { haus: 45, taverne: 22, schule: 10, wachturm: 15, goldlager: 10, joker_schutz: 4, joker_banditenzeit: 4, joker_banditenschwaeche: 4 },
+    weights: { haus: 45, taverne: 22, schule: 10, wachturm: 15, lager: 10, brauerei: 8, weg: 8, joker_schutz: 4, joker_banditenzeit: 4, joker_banditenschwaeche: 4 },
   },
   joker: {
     name: 'Joker-Pack', cost: { werkzeug: 100, gold: 350 }, duration: 8 * 60000,
     extraChance: 0.4, hazardChance: 0,
-    weights: { joker_loeschen: 1, joker_verwandeln: 1, joker_schutz: 1, joker_banditenzeit: 1, joker_banditenschwaeche: 1, joker_shop: 1, joker_freizug: 1, joker_quest: 1, joker_slot: 1 },
+    weights: { joker_loeschen: 1, joker_loesch_strasse: 1, joker_verwandeln: 1, joker_schutz: 1, joker_banditenzeit: 1, joker_banditenschwaeche: 1, joker_shop: 1, joker_freizug: 1, joker_quest: 1, joker_slot: 1 },
   },
   gebiet: {
     name: 'Gebiets-Joker-Pack', cost: { holz: 50, korn: 50, werkzeug: 50 }, duration: 8 * 60000,
     extraChance: 0.4, hazardChance: 0,
-    weights: { joker_gebiet: 3, joker_loeschen: 1, joker_verwandeln: 1, joker_schutz: 1, joker_banditenzeit: 1, joker_banditenschwaeche: 1, joker_shop: 1, joker_freizug: 1, joker_quest: 1, joker_slot: 1 },
+    weights: { joker_gebiet: 3, joker_loeschen: 1, joker_loesch_strasse: 1, joker_verwandeln: 1, joker_schutz: 1, joker_banditenzeit: 1, joker_banditenschwaeche: 1, joker_shop: 1, joker_freizug: 1, joker_quest: 1, joker_slot: 1 },
   },
 };
 
@@ -155,12 +157,16 @@ export const TILES = {
   eisenmine: { name: 'Eisenmine', color: '#777d80', icon: '⛏️', rarity: 'common', category: 'industrie' },
   eisenschmelze: { name: 'Eisenschmelze', color: '#9b6653', icon: '🔥', rarity: 'common', shopTier: 'uncommon', category: 'industrie' },
   waffenschmiede: { name: 'Waffenschmiede', color: '#6e7487', icon: '⚔️', rarity: 'common', shopTier: 'uncommon', category: 'industrie' },
+  lager: { name: 'Lager', color: '#b49b78', icon: '📦', rarity: 'common', shopTier: 'uncommon', category: 'industrie' },
+  brauerei: { name: 'Brauerei', color: '#b58b55', icon: '🍺', rarity: 'common', shopTier: 'uncommon', category: 'industrie' },
+  weg: { name: 'Straße', color: '#9a9a92', icon: '🛣️', rarity: 'common', shopTier: 'uncommon', category: 'infrastruktur', road: true },
   wachturm:     { name: 'Wachturm',    color: '#a4b7c8', icon: '🗼', rarity: 'common', shopTier: 'uncommon', category: 'verteidigung' },
   banditen:     { name: 'Banditencamp', color: '#713d44', icon: '🏴', rarity: 'common', category: 'gefahr' },
 };
 
 export const JOKERS = {
   joker_loeschen: { name: 'Lösch-Joker', icon: '🗑️', color: '#b88bdb', rarity: 'rare' },
+  joker_loesch_strasse: { name: 'Straßen-Lösch-Joker', icon: '🚧', color: '#b88bdb', rarity: 'rare' },
   joker_verwandeln: { name: 'Verwandlungs-Joker', icon: '✨', color: '#b88bdb', rarity: 'rare' },
   joker_schutz: { name: 'Schutz-Joker', icon: '🛡️', color: '#b88bdb', rarity: 'rare' },
   joker_banditenzeit: { name: 'Banditenzeit-Joker', icon: '⏳', color: '#b88bdb', rarity: 'rare' },

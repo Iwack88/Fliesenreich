@@ -1,5 +1,5 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, START_SIZE, DEFAULT_WORLD_SIZE, WORLD_SIZES, TERRITORY_FIELD_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=58';
-import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTurnInterval, botTerritoryStatus, botPackPriority, tileAt, worldOrigin, inPlayerTerritory, inBotTerritory, territoryCells, fieldSlots, fieldRerollCost, paidFieldReroll, claimCandidates, canClaimField, claimFields, drawCard, returnHand, placeHand, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, startResearch, startPackResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=79';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, START_SIZE, DEFAULT_WORLD_SIZE, WORLD_SIZES, TERRITORY_FIELD_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, LAGER_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=60';
+import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTurnInterval, botTerritoryStatus, botPackPriority, tileAt, worldOrigin, inPlayerTerritory, inBotTerritory, territoryCells, fieldSlots, fieldRerollCost, paidFieldReroll, claimCandidates, canClaimField, claimFields, drawCard, returnHand, placeHand, placeRoadRoute, roadSegmentLimit, roadRouteLength, validRoadRoute, deleteConnectedRoads, logisticNetworkConnected, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, startResearch, startPackResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=81';
 
 const SAVE_KEY = 'fliesenreich-save-v9';
 const TILE = 96;
@@ -38,6 +38,7 @@ let moveMode = null;    // { tile, moves, swaps } während ein Tile verschoben w
 let movePreview = null; // gewähltes Ziel, zweites Antippen bestätigt
 let previewBuffCache = null;
 let moveAnims = [];
+let roadBuildMode = null;
 const UNDO_MS = 6000;
 let lastMove = null;
 let dpr = 1;
@@ -244,6 +245,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.key.toLowerCase() === 'a') showArchive();
   else if (e.key.toLowerCase() === 's') showShop();
   else if (e.key === 'Escape') {
+    if (roadBuildMode) { roadBuildMode = null; state.hand = null; state.handRarity = null; refreshTargets(); save(); renderQueue(); e.preventDefault(); return; }
     if (claimSelection) { cancelClaimMode(); e.preventDefault(); return; }
     if (moveMode) { cancelMove(); e.preventDefault(); return; }
     closeOverlay();
@@ -323,10 +325,64 @@ $('territory-confirm').onclick = () => {
   toast(`${count} ${count === 1 ? 'Feld gekauft' : 'Felder gekauft'}`);
 };
 
+function handleRoadTap(c) {
+ const { x, y } = c;
+ const points = roadBuildMode.points;
+ if (!points.length) {
+   const tile = tileAt(state, x, y);
+   if (!inPlayerTerritory(state, x, y) || (tile && tile.type !== 'weg')) {
+     toast('Startpunkt muss ein freies oder bestehendes Straßenfeld sein');
+     return;
+   }
+   points.push({ x, y });
+   toast('Mittelpunkt oder Richtung antippen');
+   refreshTargets();
+   return;
+ }
+ const last = points.at(-1);
+ if (points.length >= 2 && x === last.x && y === last.y) {
+   const placed = placeRoadRoute(state, points, state.handRarity);
+   if (!placed) { toast('Straßenroute ist nicht gültig'); return; }
+   state.hand = null;
+   state.handRarity = null;
+   roadBuildMode = null;
+   refreshTargets();
+   save();
+   renderQueue();
+   toast(`${placed.length ? `${placed.length} Straßen-Tiles` : 'Straße erweitert'} gebaut`);
+   return;
+ }
+ if (Math.abs(x - last.x) + Math.abs(y - last.y) !== 1) {
+   toast('Nächstes Straßenfeld muss orthogonal angrenzen');
+   return;
+ }
+ const tile = tileAt(state, x, y);
+ if (!inPlayerTerritory(state, x, y) || (tile && tile.type !== 'weg')) {
+   toast('Straßen können nur auf freien Feldern gebaut werden');
+   return;
+ }
+ if (points.some(point => point.x === x && point.y === y)) {
+   toast('Diese Route kreuzt sich nicht');
+   return;
+ }
+ const candidate = [...points, { x, y }];
+ if (!validRoadRoute(state, candidate, state.handRarity)) {
+   toast(`Maximale Straßenlänge erreicht: ${roadSegmentLimit(state.handRarity)} Felder`);
+   return;
+ }
+ points.push({ x, y });
+ toast(`${roadRouteLength(points)} / ${roadBuildMode.limit} Felder · Endpunkt erneut antippen`);
+ refreshTargets();
+}
+
 function onTap(sx, sy) {
   syncBandits();
   syncProduction();
   const c = toCell(sx, sy);
+  if (roadBuildMode && state.hand === 'weg') {
+    handleRoadTap(c);
+    return;
+  }
   if (TILES[state.hand] && state.hand !== 'banditen') {
     placeSelectedCard(c.x, c.y);
     return;
@@ -351,6 +407,7 @@ function onTap(sx, sy) {
       flashPairs(result.pairs);
     } else if (result.kind === 'territory') toast(`Feld (${result.x}, ${result.y}) gratis freigeschaltet`);
     else if (result.kind === 'slots') toast(`Slots bei (${result.x}, ${result.y}) neu gewürfelt`);
+    else if (result.kind === 'road_deleted') toast(`${result.deleted} verbundene Straßen-Tiles entfernt`);
     else if (result.kind === 'protected') toast(`Feld (${result.x}, ${result.y}) dauerhaft vor Banditen geschützt`);
     else toast(`${TILES[result.tile.type].name} gelöscht${lossText(result.losses)}`);
     refreshTargets();
@@ -612,10 +669,12 @@ function updatePanel() {
     $('btn-return-card').hidden = false;
     const message = blockedDelete ? 'Das letzte Tile kann nicht gelöscht werden.' :
       state.hand === 'joker_loeschen' ? 'Tile antippen, um es zu löschen' :
+      state.hand === 'joker_loesch_strasse' ? 'Straßen-Tile antippen, um alle verbundenen Straßen-Tiles zu löschen' :
       state.hand === 'joker_verwandeln' ? 'Tile antippen, um es zufällig zu verwandeln' :
       state.hand === 'joker_schutz' ? 'Feld im eigenen Gebiet antippen, um es dauerhaft vor Banditen zu schützen' :
       state.hand === 'joker_gebiet' ? 'Freies, seitlich angrenzendes Feld antippen: Es wird kostenlos freigeschaltet.' :
       state.hand === 'joker_slot' ? 'Freies Feld im eigenen Gebiet antippen, um seine Karten-Slots neu zu würfeln.' :
+      state.hand === 'weg' ? `Straßenkarte · ${roadBuildMode ? `${roadBuildMode.limit} Felder, Startpunkt wählen` : 'Route bauen'}` :
       TILES[state.hand] ? (availablePlacementSlots(state).length ? 'Karte auf ein freies Feld mit passendem Slot ziehen oder Feld antippen.' : 'Kein passendes freies Feld. Karte zurück ins Deck legen.') : '';
     $('panel-info').innerHTML = `<b>${hand.icon} ${hand.name}</b><br>${message}`;
   } else if (moveMode) {
@@ -723,6 +782,9 @@ function updateTilePopup() {
     lagerhalle: `Erhöht das Holzlager um ${STORAGE_BONUS * tileStrength(selected)}.`,
     kornlager: `Erhöht das Kornlager um ${STORAGE_BONUS * tileStrength(selected)}.`,
     goldlager: `Erhöht das Goldlager um ${STORAGE_BONUS * tileStrength(selected)}.`,
+    lager: `Gemeinsames Lager: erhöht die Kapazität aller Ressourcen um ${LAGER_BONUS * tileStrength(selected)}.`,
+    brauerei: 'Verarbeitet Korn aus dem globalen Lager zu Bier. Windmühle und Brauerei brauchen eine Straßenverbindung zum Lager.',
+    weg: 'Normales Straßentile. Verbindet Lager, Windmühlen und Brauereien orthogonal.',
     werkzeugschmiede: 'Produziert allein nichts. Versorgt benachbarte Workshops; höhere Seltenheit erhöht deren Ertrag.',
     eisenmine: 'Produziert allein nichts. Versorgt angrenzende Eisenschmelzen.',
     eisenschmelze: 'Erzeugt Eisen mit mindestens zwei angrenzenden Eisenminen, auch diagonal.',
@@ -877,6 +939,15 @@ function drawNextCard(index) {
   selectedField = null;
   moveMode = null;
   movePreview = null;
+  if (card === 'weg') {
+    roadBuildMode = { points: [], limit: roadSegmentLimit(state.handRarity) };
+    selected = null;
+    refreshTargets();
+    save();
+    renderQueue();
+    toast(`Straßenkarte · ${roadBuildMode.limit} Felder · Startpunkt wählen`);
+    return;
+  }
   if (card === 'joker_banditenzeit') {
     selected = null;
     refreshTargets();
@@ -942,6 +1013,11 @@ function drawNextCard(index) {
   save();
 }
 function placeSelectedCard(x, y) {
+  if (state.hand === 'weg') {
+    roadBuildMode ||= { points: [], limit: roadSegmentLimit(state.handRarity) };
+    handleRoadTap({ x, y });
+    return !!roadBuildMode;
+  }
   const result = placeHand(state, x, y);
   if (!result) { toast('Wähle ein markiertes freies Feld'); return false; }
   selected = LAND_TYPES.includes(result.tile.type) ? null : result.tile;
@@ -1011,6 +1087,7 @@ $('queue').onclick = () => {
 
 $('btn-return-card').onclick = () => {
   if (!state.hand) return;
+  roadBuildMode = null;
   returnHand(state);
   refreshTargets();
   save();
@@ -1215,6 +1292,7 @@ const WAREHOUSE_RESOURCES = [
   { id: 'eisen', name: 'Eisen', icon: '⛓️' },
   { id: 'waffen', name: 'Waffen', icon: '⚔️' },
   { id: 'forschung', name: 'Forschungspunkte', icon: '🔬' },
+  { id: 'bier', name: 'Bier', icon: '🍺' },
 ];
 
 function filterName(filter) {
@@ -1316,9 +1394,9 @@ function updateWarehouse() {
   if (overlayView !== 'warehouse') return;
   const caps = storageCapacity(state);
   for (const resource of WAREHOUSE_RESOURCES) {
-    const stock = resource.id === 'gold' ? state.gold : state.resources[resource.id];
+    const stock = resource.id === 'gold' ? state.gold : (state.resources[resource.id] || 0);
     const button = document.querySelector(`[data-resource="${resource.id}"]`);
-    button.textContent = `${resource.icon} ${resource.name} · Bestand: ${fmt(stock)}${resource.id === 'forschung' ? '' : ` / ${caps[resource.id]}`}`;
+    button.textContent = `${resource.icon} ${resource.name} · Bestand: ${fmt(stock)}${resource.id === 'forschung' ? '' : ` / ${caps[resource.id] || (resource.id === 'bier' ? 100 : 0)}`}`;
     button.setAttribute('aria-pressed', String(warehouseResource?.id === resource.id));
   }
   const detail = $('warehouse-detail');
@@ -1890,6 +1968,10 @@ const CARD_DESCRIPTIONS = {
   joker_quest: 'Wirkt sofort beim Ziehen: Schließt die aktuelle Quest mit ihrer Belohnung ab. Danach beginnt eine neue Quest.',
   joker_gebiet: 'Schaltet ein freies, seitlich an das eigene Gebiet angrenzendes Feld kostenlos frei.',
   joker_slot: 'Würfelt die Slots eines freien Feldes im eigenen Gebiet neu.',
+  joker_loesch_strasse: 'Entfernt alle orthogonal verbundenen Straßen-Tiles ab dem angetippten Straßenfeld.',
+  lager: 'Gemeinsames Lager: Erhöht die globale Lagerkapazität aller Ressourcen um 10 je Lager-Seltenheitsstufe.',
+  brauerei: 'Verarbeitet Korn aus dem globalen Lager zu Bier. Windmühle und Brauerei müssen über Straßen mit einem Lager verbunden sein.',
+  weg: 'Straße als normales Tile. Die Karte kann mehrere zusammenhängende orthogonale Segmente entsprechend ihrer Seltenheit legen.',
   banditen_niete: `Erscheint beim Kauf sofort als Banditencamp mit ${BANDIT_CHARGES} Aufladungen. Alte Deckkarten lösen bei Auswahl aus. Aktuell nicht in Packs enthalten. Pro Banditen-Tick wird eine Aufladung verbraucht; danach verschwindet das Camp. Angrenzende Tiles sind unbeweglich.`,
 };
 
@@ -2405,6 +2487,22 @@ function draw() {
     const pos = animatedPosition(t, animNow);
     if (pos) { animated.push([t, pos]); continue; }
     drawTile(t, t.x * TILE, t.y * TILE);
+    if (t.type === 'weg') {
+      ctx.strokeStyle = '#d1d1c4';
+      ctx.lineWidth = 18;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      const cx = (t.x + 0.5) * TILE, cy = (t.y + 0.5) * TILE;
+      ctx.moveTo(cx, cy);
+      for (const [dx, dy] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        if (tileAt(state, t.x + dx, t.y + dy)?.type === 'weg') {
+          ctx.moveTo(cx, cy);
+          ctx.lineTo((t.x + dx + 0.5) * TILE, (t.y + dy + 0.5) * TILE);
+        }
+      }
+      ctx.stroke();
+      ctx.lineCap = 'butt';
+    }
     if (t.type === 'banditen') {
       ctx.fillStyle = '#fff';
       ctx.font = `bold ${TILE * 0.22}px sans-serif`;
@@ -2448,6 +2546,18 @@ function draw() {
       }).join(' ');
       drawBadge((x + 0.5) * TILE, (y + 0.82) * TILE, label, 'rgba(20,35,45,.8)', 0.65);
     }
+  }
+
+  if (roadBuildMode && roadBuildMode.points.length) {
+    ctx.strokeStyle = '#fff2a8';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    for (let i = 0; i < roadBuildMode.points.length; i++) {
+      const point = roadBuildMode.points[i];
+      const cx = (point.x + 0.5) * TILE, cy = (point.y + 0.5) * TILE;
+      if (!i) ctx.moveTo(cx, cy); else ctx.lineTo(cx, cy);
+    }
+    ctx.stroke();
   }
 
   for (const [x, y] of availablePlacementSlots(state)) {

@@ -190,7 +190,9 @@ test('refreshes replace stock, reject stale offers and exclude the researched fi
     }
     assert.equal(buyShopCard(s, s.shop.offers[0].card, s.shop.round - 1), false);
   }
-  assert.deepEqual(seen, new Set(Object.keys(CARDS).filter(id => id !== 'banditen' && id !== 'joker_gebiet')));
+  assert.deepEqual(seen, new Set(Object.keys(CARDS).filter(id =>
+    id !== 'banditen' && id !== 'joker_gebiet' &&
+    !['lagerhalle', 'kornlager', 'goldlager'].includes(id))));
   const before = s.shop.round;
   advanceShop(s, SHOP_INTERVAL * 2 + 60000);
   assert.equal(s.shop.round, before + 2);

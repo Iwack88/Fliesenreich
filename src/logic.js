@@ -1,4 +1,4 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, BOT_TURN_INTERVAL, BOT_TERRITORY_WARNING_RATIO, BOT_TERRITORY_FIELDS_PER_TURN, TERRITORY_FIELD_COST, BOT_DIFFICULTIES, BOT_GOALS, BOT_PACKS, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, WORLD_SIZES, BOT_START, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MAX_FIELD_SLOTS, SLOT_REROLL_COST, SLOT_REROLL_MAX_COST, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, DECK_CAPACITY, MAX_CRAFT_JOBS } from './config.js?v=58';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, LAGER_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, BOT_TURN_INTERVAL, BOT_TERRITORY_WARNING_RATIO, BOT_TERRITORY_FIELDS_PER_TURN, TERRITORY_FIELD_COST, BOT_DIFFICULTIES, BOT_GOALS, BOT_PACKS, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, WORLD_SIZES, BOT_START, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MAX_FIELD_SLOTS, SLOT_REROLL_COST, SLOT_REROLL_MAX_COST, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, DECK_CAPACITY, MAX_CRAFT_JOBS } from './config.js?v=60';
 
 const key = (x, y) => `${x},${y}`;
 export const DIRS4 = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -200,6 +200,13 @@ function addSpecialSlots(s, isNew = () => true) {
 
 export function migrateState(s, now = Date.now()) {
   let changed = false;
+  for (const tile of Object.values(s.tiles || {})) {
+    if (['lagerhalle', 'kornlager', 'goldlager'].includes(tile.type)) {
+      tile.type = 'lager';
+      delete tile.storage;
+      changed = true;
+    }
+  }
   if (!s.territory) { s.territory = { player: {}, bot: {} }; changed = true; }
   if (!s.packResearch) { s.packResearch = { completed: false, endsAt: null }; changed = true; }
   if (s.bot) {
@@ -342,6 +349,94 @@ export function addTile(s, type, x, y, rarity = baseRarity(type), owner) {
 }
 
 export const tileAt = (s, x, y) => s.tiles[key(x, y)];
+
+export const roadSegmentLimit = rarity => ({ common: 3, uncommon: 4, rare: 5, epic: 6 }[rarity] || 3);
+
+export function roadRouteLength(points) {
+  if (!Array.isArray(points) || points.length < 2) return 0;
+  let length = 0;
+  for (let i = 1; i < points.length; i++) {
+    length += Math.abs(points[i].x - points[i - 1].x) + Math.abs(points[i].y - points[i - 1].y);
+  }
+  return length;
+}
+
+export function validRoadRoute(s, points, rarity = 'common', owner = 'player') {
+  if (!Array.isArray(points) || points.length < 2) return false;
+  if (roadRouteLength(points) > roadSegmentLimit(rarity)) return false;
+  for (let i = 1; i < points.length; i++) {
+    const from = points[i - 1], to = points[i];
+    if (!Number.isInteger(from.x) || !Number.isInteger(from.y) ||
+        !Number.isInteger(to.x) || !Number.isInteger(to.y) ||
+        Math.abs(to.x - from.x) + Math.abs(to.y - from.y) !== 1) return false;
+  }
+  const owns = owner === 'bot' ? inBotTerritory : inPlayerTerritory;
+  const seen = new Set();
+  for (const point of points) {
+    const field = key(point.x, point.y);
+    if (seen.has(field) || !owns(s, point.x, point.y)) return false;
+    seen.add(field);
+    const tile = tileAt(s, point.x, point.y);
+    if (tile && tile.type !== 'weg' && (tile.owner || 'player') !== owner) return false;
+    if (tile && tile.type !== 'weg') return false;
+  }
+  return true;
+}
+
+export function placeRoadRoute(s, points, rarity = 'common', owner = 'player') {
+  if (!validRoadRoute(s, points, rarity, owner)) return null;
+  const placed = [];
+  for (const point of points) {
+    const tile = tileAt(s, point.x, point.y);
+    if (tile?.type === 'weg') continue;
+    placed.push(addTile(s, 'weg', point.x, point.y, rarity, owner));
+  }
+  planBandits(s);
+  return placed;
+}
+
+export function deleteConnectedRoads(s, x, y, owner = 'player') {
+  const start = tileAt(s, x, y);
+  if (start?.type !== 'weg' || (start.owner || 'player') !== owner) return [];
+  const deleted = [];
+  const queue = [[x, y]], seen = new Set([key(x, y)]);
+  while (queue.length) {
+    const [cx, cy] = queue.shift();
+    const tile = tileAt(s, cx, cy);
+    if (tile?.type !== 'weg') continue;
+    delete s.tiles[key(cx, cy)];
+    deleted.push(tile);
+    for (const [dx, dy] of DIRS4) {
+      const nx = cx + dx, ny = cy + dy, field = key(nx, ny);
+      if (seen.has(field) || tileAt(s, nx, ny)?.type !== 'weg') continue;
+      seen.add(field);
+      queue.push([nx, ny]);
+    }
+  }
+  planBandits(s);
+  return deleted;
+}
+
+export function logisticNetworkConnected(s, tile, owner = 'player') {
+  if (!tile) return false;
+  const queue = [[tile.x, tile.y, false]], seen = new Set([key(tile.x, tile.y)]);
+  while (queue.length) {
+    const [x, y, roadUsed] = queue.shift();
+    const current = tileAt(s, x, y);
+    for (const [dx, dy] of DIRS4) {
+      const nx = x + dx, ny = y + dy, field = key(nx, ny);
+      if (seen.has(field)) continue;
+      const neighbor = tileAt(s, nx, ny);
+      if (!neighbor || (neighbor.owner || 'player') !== owner) continue;
+      if (neighbor.type === 'lager' && roadUsed) return true;
+      if (neighbor.type === 'weg') {
+        seen.add(field);
+        queue.push([nx, ny, true]);
+      }
+    }
+  }
+  return false;
+}
 
 export function inBounds(size, x, y) {
   const half = size / 2;
@@ -606,6 +701,7 @@ export function placeCells(s) {
 
 export function availablePlacementSlots(s) {
   if (!TILES[s.hand] || s.hand === 'banditen') return [];
+  if (s.hand === 'weg') return placeCells(s);
   return placeCells(s).filter(([x, y]) => tileFitsField(s, s.hand, x, y));
 }
 
@@ -641,7 +737,9 @@ export function shopStatus(s) {
 export function refreshShop(s, resetTimer = true) {
   s.shop.round++;
   if (resetTimer) s.shop.elapsed = 0;
-  s.shop.offers = shuffled(Object.keys(CARDS).filter(id => id !== 'banditen' && id !== 'joker_gebiet'))
+  s.shop.offers = shuffled(Object.keys(CARDS).filter(id =>
+    id !== 'banditen' && id !== 'joker_gebiet' &&
+    !['lagerhalle', 'kornlager', 'goldlager'].includes(id)))
     .slice(0, SHOP_OFFER_COUNT).map(card => ({
       card, price: Math.round(SHOP_PRICES[CARDS[card].shopTier || CARDS[card].rarity] * (1 - SHOP_DISCOUNT)), bought: false,
     }));
@@ -731,6 +829,7 @@ export function shuffleDeck(s) {
 
 export function placeHand(s, x, y, now = Date.now()) {
   if (!TILES[s.hand] || s.hand === 'banditen') return null;
+  if (s.hand === 'weg') return null;
   const valid = availablePlacementSlots(s).some(c => c[0] === x && c[1] === y);
   if (!valid) return null;
   const special = isSpecialSlot(s, x, y);
@@ -754,7 +853,7 @@ export function setBotDifficulty(s, difficulty) {
   const delta = newBonus - oldBonus;
   s.bot.gold = Math.max(0, s.bot.gold + delta);
   s.bot.resources ||= { ...START_RESOURCES };
-  for (const id of ['holz', 'korn', 'werkzeug', 'eisen', 'waffen']) {
+  for (const id of ['holz', 'korn', 'werkzeug', 'eisen', 'waffen', 'bier']) {
     s.bot.resources[id] = Math.max(0, (s.bot.resources[id] || 0) + delta);
   }
   s.bot.difficulty = difficulty;
@@ -879,6 +978,10 @@ function botCamps(s) {
 
 function botJokerTarget(s, joker) {
   const bot = s.bot;
+  if (joker === 'joker_loesch_strasse') {
+    return Object.values(s.tiles).find(tile =>
+      tile.owner === 'bot' && tile.type === 'weg');
+  }
   if (joker === 'joker_slot') {
     const cards = bot.deck.filter(type => TILES[type] && type !== 'banditen' && type !== 'rathaus');
     const cells = territoryCells(s, 'bot').filter(([x, y]) =>
@@ -954,6 +1057,9 @@ function playBotJokers(s) {
       } else if (joker === 'joker_loeschen' && target) {
         delete s.tiles[key(target.x, target.y)];
         planBandits(s);
+        applied = true;
+      } else if (joker === 'joker_loesch_strasse' && target) {
+        deleteConnectedRoads(s, target.x, target.y, 'bot');
         applied = true;
       } else if (joker === 'joker_verwandeln' && target) {
         target.tile.type = target.type;
@@ -1329,6 +1435,14 @@ export function useJoker(s, x, y, now = Date.now()) {
     }
     return null;
   }
+  if (s.hand === 'joker_loesch_strasse') {
+    if (tile?.type !== 'weg') return null;
+    const deleted = deleteConnectedRoads(s, x, y);
+    s.hand = null;
+    s.handRarity = null;
+    recordQuestEvent(s, 'joker', now);
+    return { kind: 'road_deleted', tile, deleted: deleted.length, losses: {} };
+  }
   if (s.hand === 'joker_schutz') {
     if (!Number.isInteger(x) || !Number.isInteger(y) || !inWorld(s, x, y) ||
         tile?.type === 'banditen' || s.protectedFields?.[key(x, y)]) return null;
@@ -1380,6 +1494,28 @@ function tileProductionForOwner(s, tile, owner) {
   const base = { holz: 0, korn: 0, gold: 0, werkzeug: 0, forschung: 0, eisen: 0, waffen: 0 };
   const bonus = { holz: 0, korn: 0, gold: 0, werkzeug: 0, forschung: 0, eisen: 0, waffen: 0 };
   if ((tile.owner || 'player') !== owner) return { base, bonus };
+  if (tile.type === 'windmuehle') {
+    const chain = SUPPLY_CHAINS.windmuehle;
+    const suppliers = suppliersOf(s, tile, chain);
+    const required = chain.required ?? MIN_SUPPLIERS;
+    const hasLogistics = Object.values(s.tiles).some(t =>
+      (t.owner || 'player') === owner && ['lager', 'weg'].includes(t.type));
+    const active = suppliers.length >= required && (!hasLogistics || logisticNetworkConnected(s, tile, owner));
+    const strength = tileStrength(tile);
+    if (active) {
+      base.korn = SUPPLIER_OUTPUT * strength * suppliers.length;
+      bonus.korn = suppliers.reduce((sum, o) => sum + tileStrength(o) - 1, 0);
+    } else if (!hasLogistics) {
+      base.korn = SUPPLIER_OUTPUT * strength * required * EMERGENCY_RATE;
+    }
+    return { base, bonus, supply: { supplier: chain.supplier, count: suppliers.length, required, active } };
+  }
+  if (tile.type === 'brauerei') {
+    const strength = tileStrength(tile);
+    const active = logisticNetworkConnected(s, tile, owner);
+    if (active) base.bier = strength * 2;
+    return { base, bonus, supply: { supplier: 'lager', count: active ? 1 : 0, required: 1, active }, consumes: { korn: strength * 5 } };
+  }
   const chain = SUPPLY_CHAINS[tile.type];
   if (chain) {
     const suppliers = suppliersOf(s, tile, chain);
@@ -1447,7 +1583,7 @@ function productionRatesForOwner(s, owner) {
   const rates = { holz: 0, korn: 0, gold: 0, werkzeug: 0, forschung: 0, eisen: 0, waffen: 0 };
   for (const tile of Object.values(s.tiles)) {
     if ((tile.owner || 'player') !== owner) continue;
-    const { base, bonus } = tileProductionForOwner(s, tile, owner);
+    const { base, bonus, consumes } = tileProductionForOwner(s, tile, owner);
     rates.holz += base.holz + bonus.holz;
     rates.korn += base.korn + bonus.korn;
     rates.werkzeug += base.werkzeug + bonus.werkzeug;
@@ -1455,6 +1591,8 @@ function productionRatesForOwner(s, owner) {
     rates.gold += base.gold + bonus.gold;
     rates.eisen += base.eisen + bonus.eisen;
     rates.waffen += base.waffen + bonus.waffen;
+    if (base.bier != null || bonus.bier != null) rates.bier = (rates.bier || 0) + (base.bier || 0) + (bonus.bier || 0);
+    if (consumes?.korn) rates.kornConsumed = (rates.kornConsumed || 0) + consumes.korn;
   }
   return rates;
 }
@@ -1465,8 +1603,18 @@ export function productionRates(s) {
 
 function storageCapacityForOwner(s, owner) {
   const caps = { ...BASE_CAPACITY };
+  let hasLager = false;
   for (const tile of Object.values(s.tiles)) {
     if ((tile.owner || 'player') !== owner) continue;
+    if (tile.type === 'lager') {
+      if (!hasLager) caps.bier = 100;
+      hasLager = true;
+      for (const resource of Object.keys(caps)) caps[resource] += LAGER_BONUS * tileStrength(tile);
+      continue;
+    }
+    if (tile.type === 'lagerhalle') { caps.holz += STORAGE_BONUS * tileStrength(tile); continue; }
+    if (tile.type === 'kornlager') { caps.korn += STORAGE_BONUS * tileStrength(tile); continue; }
+    if (tile.type === 'goldlager') { caps.gold += STORAGE_BONUS * tileStrength(tile); continue; }
     const resource = TILES[tile.type].storage;
     if (resource) caps[resource] += STORAGE_BONUS * tileStrength(tile);
   }
@@ -1534,7 +1682,13 @@ export function updateProduction(s, now = Date.now()) {
   if (ticks > 0) {
     const rates = productionRates(s);
     const caps = storageCapacity(s);
-    for (const id of ['holz', 'korn', 'werkzeug']) s.resources[id] = Math.max(s.resources[id], Math.min(caps[id], s.resources[id] + rates[id] * ticks));
+    for (const id of ['holz', 'korn', 'werkzeug']) s.resources[id] = Math.max(s.resources[id], Math.min(caps[id], s.resources[id] + (rates[id] || 0) * ticks));
+    if (rates.kornConsumed) {
+      const consumable = Math.min(s.resources.korn, rates.kornConsumed * ticks);
+      s.resources.korn = Math.max(0, s.resources.korn - consumable);
+      const brewTicks = rates.kornConsumed ? Math.floor(consumable / rates.kornConsumed) : 0;
+      s.resources.bier = Math.max(s.resources.bier || 0, Math.min(caps.bier || 100, (s.resources.bier || 0) + rates.bier * brewTicks));
+    }
     if (rates.eisen || rates.waffen) {
       let iron = s.resources.eisen ?? 0, weapons = s.resources.waffen ?? 0;
       let remaining = ticks;
@@ -1608,6 +1762,12 @@ export function updateBotProduction(s, now = Date.now()) {
   const caps = botStorageCapacity(s);
   for (const id of ['holz', 'korn', 'werkzeug']) {
     bot.resources[id] = Math.max(bot.resources[id], Math.min(caps[id], bot.resources[id] + rates[id] * ticks));
+  }
+  if (rates.kornConsumed) {
+    const consumable = Math.min(bot.resources.korn, rates.kornConsumed * ticks);
+    bot.resources.korn = Math.max(0, bot.resources.korn - consumable);
+    const brewTicks = Math.floor(consumable / rates.kornConsumed);
+    bot.resources.bier = Math.max(bot.resources.bier || 0, Math.min(caps.bier, (bot.resources.bier || 0) + rates.bier * brewTicks));
   }
   if (rates.eisen || rates.waffen) {
     let iron = bot.resources.eisen ?? 0, weapons = bot.resources.waffen ?? 0;

@@ -71,7 +71,7 @@ test('bandit attacks and bandit cards trim destroyed storage immediately', () =>
   assert.equal(s.resources.korn, 100);
 });
 
-test('old warehouses become wood storage and existing excess gold and active jobs are preserved', () => {
+test('old warehouses migrate to unified lager and existing excess gold and active jobs are preserved', () => {
   const s = newState();
   const workshop = s.tiles['0,0'];
   s.tiles = { '0,0': workshop };
@@ -84,7 +84,7 @@ test('old warehouses become wood storage and existing excess gold and active job
   migrateState(loaded, 1000);
   assert.equal(loaded.gold, 450);
   assert.deepEqual(loaded.crafting, [{ pack: 'natur', duration: 24000, endsAt: 24000 }]);
-  assert.equal(storageCapacity(loaded).holz, 150);
+  assert.equal(storageCapacity(loaded).holz, 110);
   updateProduction(loaded, 10000);
   assert.equal(loaded.gold, 450);
   loaded.gold = 299;

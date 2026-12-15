@@ -5,9 +5,9 @@ import { matchesTileFilter } from '../src/logic.js';
 
 test('resource filters highlight the complete production and storage chain', () => {
   const chains = {
-    holz: ['wald', 'holzfaeller', 'lagerhalle'],
-    korn: ['feld', 'windmuehle', 'kornlager'],
-    gold: ['haus', 'taverne', 'goldlager'],
+    holz: ['wald', 'holzfaeller', 'lager'],
+    korn: ['feld', 'windmuehle', 'lager'],
+    gold: ['haus', 'taverne', 'lager'],
   };
   for (const [id, expected] of Object.entries(chains)) {
     const matches = Object.keys(TILES).filter(type => matchesTileFilter({ type }, { kind: 'resource', id }));
