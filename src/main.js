@@ -1,5 +1,5 @@
 import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, START_SIZE, DEFAULT_WORLD_SIZE, WORLD_SIZES, TERRITORY_FIELD_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, LAGER_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=65';
-import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTurnInterval, botTerritoryStatus, botPackPriority, tileAt, worldOrigin, inPlayerTerritory, inBotTerritory, territoryCells, fieldSlots, fieldRerollCost, paidFieldReroll, claimCandidates, canClaimField, claimFields, drawCard, returnHand, placeHand, placeRoadRoute, roadBuildCandidates, roadSegmentLimit, roadRouteLength, validRoadRoute, deleteConnectedRoads, logisticNetworkConnected, logisticPathToLager, devGiveCard, devGiveAllCards, devClearCards, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, startResearch, startPackResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=89';
+import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTurnInterval, botTerritoryStatus, botPackPriority, tileAt, worldOrigin, inPlayerTerritory, inBotTerritory, territoryCells, fieldSlots, fieldRerollCost, paidFieldReroll, claimCandidates, canClaimField, claimFields, drawCard, returnHand, placeHand, placeRoadRoute, roadBuildCandidates, roadSegmentLimit, roadRouteLength, validRoadRoute, deleteConnectedRoads, logisticNetworkConnected, logisticPathToLager, devGiveCard, devGiveAllCards, devClearCards, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, startResearch, startPackResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=90';
 
 const SAVE_KEY = 'fliesenreich-save-v9';
 const TILE = 96;
@@ -2391,10 +2391,21 @@ function drawWorkStatus(tile, status) {
 }
 
 function drawLogisticLinks() {
-  for (const tile of Object.values(state.tiles)) {
+  if (!selected) return;
+  const targets = [];
+  if (selected.type === 'lager') {
+    targets.push(...Object.values(state.tiles).filter(tile =>
+      (tile.owner || 'player') === 'player' &&
+      ['windmuehle', 'brauerei'].includes(tile.type) &&
+      logisticPathToLager(state, tile, 'player', selected)));
+  } else if (['windmuehle', 'brauerei'].includes(selected.type)) {
+    targets.push(selected);
+  }
+  for (const tile of targets) {
     if ((tile.owner || 'player') !== 'player') continue;
-    if (!['windmuehle', 'brauerei'].includes(tile.type)) continue;
-    const path = logisticPathToLager(state, tile);
+    const path = selected.type === 'lager'
+      ? logisticPathToLager(state, tile, 'player', selected)
+      : logisticPathToLager(state, tile);
     if (!path?.length) continue;
     ctx.save();
     ctx.strokeStyle = '#62ef9c';

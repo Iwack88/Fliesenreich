@@ -458,7 +458,7 @@ export function logisticNetworkConnected(s, tile, owner = 'player') {
   return false;
 }
 
-export function logisticPathToLager(s, tile, owner = 'player') {
+export function logisticPathToLager(s, tile, owner = 'player', targetLager = null) {
   if (!tile) return null;
   const start = key(tile.x, tile.y);
   const queue = [{ x: tile.x, y: tile.y, roadUsed: false, path: [{ x: tile.x, y: tile.y }] }];
@@ -472,7 +472,8 @@ export function logisticPathToLager(s, tile, owner = 'player') {
       const neighbor = tileAt(s, x, y);
       if (!neighbor || (neighbor.owner || 'player') !== owner) continue;
       const path = [...current.path, { x, y }];
-      if (neighbor.type === 'lager' && current.roadUsed) return path;
+      if (neighbor.type === 'lager' && current.roadUsed &&
+          (!targetLager || (neighbor.x === targetLager.x && neighbor.y === targetLager.y))) return path;
       if (neighbor.type === 'weg') queue.push({ x, y, roadUsed: true, path });
     }
   }

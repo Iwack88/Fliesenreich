@@ -103,3 +103,17 @@ test('logistic path highlights lager and missing supplier buildings are inactive
   addTile(state, 'feld', 0, 1);
   assert.equal(productionWorkStatuses(state).get(mill), 'active');
 });
+
+test('logistic path can be restricted to the selected lager', () => {
+  const state = newState();
+  state.tiles = {};
+  const mill = addTile(state, 'windmuehle', 0, 0);
+  addTile(state, 'weg', 1, 0);
+  const first = addTile(state, 'lager', 2, 0);
+  addTile(state, 'weg', 0, 1);
+  const second = addTile(state, 'lager', 0, 2);
+  assert.deepEqual(logisticPathToLager(state, mill, 'player', first),
+    [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }]);
+  assert.deepEqual(logisticPathToLager(state, mill, 'player', second),
+    [{ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 0, y: 2 }]);
+});
