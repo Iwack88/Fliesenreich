@@ -1,5 +1,5 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, START_SIZE, DEFAULT_WORLD_SIZE, WORLD_SIZES, TERRITORY_FIELD_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, LAGER_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=62';
-import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTurnInterval, botTerritoryStatus, botPackPriority, tileAt, worldOrigin, inPlayerTerritory, inBotTerritory, territoryCells, fieldSlots, fieldRerollCost, paidFieldReroll, claimCandidates, canClaimField, claimFields, drawCard, returnHand, placeHand, placeRoadRoute, roadSegmentLimit, roadRouteLength, validRoadRoute, deleteConnectedRoads, logisticNetworkConnected, devGiveCard, devGiveAllCards, devClearCards, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, startResearch, startPackResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=83';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, START_SIZE, DEFAULT_WORLD_SIZE, WORLD_SIZES, TERRITORY_FIELD_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, LAGER_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=63';
+import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTurnInterval, botTerritoryStatus, botPackPriority, tileAt, worldOrigin, inPlayerTerritory, inBotTerritory, territoryCells, fieldSlots, fieldRerollCost, paidFieldReroll, claimCandidates, canClaimField, claimFields, drawCard, returnHand, placeHand, placeRoadRoute, roadBuildCandidates, roadSegmentLimit, roadRouteLength, validRoadRoute, deleteConnectedRoads, logisticNetworkConnected, devGiveCard, devGiveAllCards, devClearCards, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, startResearch, startPackResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=85';
 
 const SAVE_KEY = 'fliesenreich-save-v9';
 const TILE = 96;
@@ -50,6 +50,8 @@ let showShields = true;
 const LOCKS_KEY = 'fliesenreich-show-movement-locks';
 let showLocks = localStorage.getItem(LOCKS_KEY) !== 'false';
 let showGrid = false;
+const ROAD_LINES_KEY = 'fliesenreich-show-road-lines';
+let showRoadLines = localStorage.getItem(ROAD_LINES_KEY) === 'true';
 const OWNERS_KEY = 'fliesenreich-show-tile-owners';
 let showOwners = localStorage.getItem(OWNERS_KEY) === 'true';
 const WORK_KEY = 'fliesenreich-show-working-tiles';
@@ -2158,6 +2160,13 @@ $('btn-grid').onclick = () => {
   showGrid = !showGrid;
   $('btn-grid').setAttribute('aria-pressed', String(showGrid));
 };
+$('btn-road-lines').setAttribute('aria-pressed', String(showRoadLines));
+$('btn-road-lines').onclick = () => {
+  showRoadLines = !showRoadLines;
+  localStorage.setItem(ROAD_LINES_KEY, String(showRoadLines));
+  $('btn-road-lines').setAttribute('aria-pressed', String(showRoadLines));
+  toast(showRoadLines ? 'Straßenlinien angezeigt' : 'Straßenlinien ausgeblendet');
+};
 $('btn-center').onclick = () => {
   const startX = state.playerOrigin ? state.playerOrigin.x + START_SIZE / 2 : 0;
   const startY = state.playerOrigin ? state.playerOrigin.y + START_SIZE / 2 : 0;
@@ -2282,6 +2291,23 @@ function drawTile(tile, x, y, alpha = 1) {
   ctx.globalAlpha = alpha;
   ctx.fillStyle = DEFAULT_GROUND;
   ctx.fillRect(x + 2, y + 2, TILE - 4, TILE - 4);
+  if (tile.type === 'weg') {
+    ctx.fillStyle = '#8a6947';
+    ctx.fillRect(x + 3, y + 3, TILE - 6, TILE - 6);
+    ctx.strokeStyle = '#5d4531';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + 3, y + 3, TILE - 6, TILE - 6);
+    ctx.fillStyle = '#b9aa8a';
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 3; col++) {
+        if ((row + col + ((tile.x + tile.y) & 1)) % 2) continue;
+        ctx.beginPath();
+        ctx.arc(x + 17 + col * 31, y + 17 + row * 31, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  } else
   if (images[tile.type]) {
     ctx.drawImage(images[tile.type], x + 7, y + 7, TILE - 14, TILE - 14);
     ctx.strokeStyle = 'rgba(0,0,0,.35)';
@@ -2587,7 +2613,7 @@ function draw() {
     const pos = animatedPosition(t, animNow);
     if (pos) { animated.push([t, pos]); continue; }
     drawTile(t, t.x * TILE, t.y * TILE);
-    if (t.type === 'weg') {
+    if (t.type === 'weg' && showRoadLines) {
       ctx.strokeStyle = '#d1d1c4';
       ctx.lineWidth = 18;
       ctx.lineCap = 'round';
@@ -2658,6 +2684,17 @@ function draw() {
       if (!i) ctx.moveTo(cx, cy); else ctx.lineTo(cx, cy);
     }
     ctx.stroke();
+  }
+
+  if (roadBuildMode) {
+    const candidates = roadBuildCandidates(state, roadBuildMode.points, state.handRarity);
+    for (const { x, y } of candidates) {
+      ctx.fillStyle = 'rgba(255,220,80,.58)';
+      ctx.fillRect(x * TILE + 4, y * TILE + 4, TILE - 8, TILE - 8);
+      ctx.strokeStyle = '#ffe36b';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(x * TILE + 6, y * TILE + 6, TILE - 12, TILE - 12);
+    }
   }
 
   for (const [x, y] of availablePlacementSlots(state)) {

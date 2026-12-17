@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addTile, deleteConnectedRoads, logisticNetworkConnected, migrateState, newState, placeRoadRoute, productionRates, roadSegmentLimit, roadRouteLength, storageCapacity, tileProduction, updateProduction, useJoker } from '../src/logic.js';
+import { addTile, deleteConnectedRoads, logisticNetworkConnected, migrateState, newState, placeRoadRoute, roadBuildCandidates, productionRates, roadSegmentLimit, roadRouteLength, storageCapacity, tileProduction, updateProduction, useJoker } from '../src/logic.js';
 
 test('road cards have rarity segment limits and place orthogonal routes', () => {
   const state = newState();
@@ -23,6 +23,15 @@ test('roads cannot cover existing buildings and routes stop at field limits', ()
   addTile(state, 'haus', 1, 0);
   assert.equal(placeRoadRoute(state, [{ x: 0, y: 0 }, { x: 1, y: 0 }], 'common'), null);
   assert.equal(placeRoadRoute(state, [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }, { x: 3, y: 0 }], 'common'), null);
+});
+
+test('road build highlights only free orthogonal neighbors after the start point', () => {
+  const state = newState();
+  state.tiles = {};
+  addTile(state, 'haus', 1, 0);
+  const candidates = roadBuildCandidates(state, [{ x: 0, y: 0 }], 'common');
+  assert.deepEqual(candidates.sort((a,b) => a.x-b.x || a.y-b.y),
+    [{ x: -1, y: 0 }, { x: 0, y: -1 }, { x: 0, y: 1 }]);
 });
 
 test('one road segment can be deleted normally and connected roads as a special joker', () => {

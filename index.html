@@ -6,7 +6,7 @@
 <title>Fliesenreich</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1e5aa8">
-<link rel="stylesheet" href="style.css?v=45">
+<link rel="stylesheet" href="style.css?v=46">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -37,6 +37,7 @@
     <div id="tool-actions">
       <button id="btn-center" aria-label="Zum eigenen Rathaus springen" title="Zum eigenen Rathaus springen"><span class="action-icon" aria-hidden="true">⌖</span><span class="action-label">Center</span></button>
       <button id="btn-grid" aria-label="Grid umschalten" aria-pressed="false" title="Raster außerhalb des Baumodus anzeigen"><span class="action-icon" aria-hidden="true">▦</span><span class="action-label">Grid</span></button>
+            <button id="btn-road-lines" aria-label="Straßenlinien anzeigen" aria-pressed="false" title="Verlauf vorhandener Straßen ein- oder ausblenden"><span class="action-icon" aria-hidden="true">🛣️</span><span class="action-label">Straßen</span></button>
       <button id="btn-owners" aria-label="Tile-Besitz anzeigen" aria-pressed="false" title="Tile-Besitz farbig ein- oder ausblenden: Blau für Spieler, Rot für Bot"><span class="action-icon" aria-hidden="true">🎨</span><span class="action-label">Tile-Besitz</span></button>
       <button id="btn-work-status" aria-label="Produktionsstatus anzeigen" aria-pressed="false" title="Produktionsstatus ein- oder ausblenden: Grün aktiv, Orange Notbetrieb"><span class="action-icon" aria-hidden="true">✅</span><span class="action-label">Produktionsstatus</span></button>
       <button id="btn-clusters" aria-label="Produktionsketten hervorheben" aria-pressed="true" title="Farbige Rahmen um Produktionsketten ein- oder ausblenden"><span class="action-icon" aria-hidden="true">🔗</span><span class="action-label">Produktionsketten</span></button>
@@ -92,6 +93,6 @@
 <button id="undo-move" hidden></button>
 <div id="rotate">Bitte Handy ins Querformat drehen 🔄</div>
 
-<script type="module" src="src/main.js?v=111"></script>
+<script type="module" src="src/main.js?v=114"></script>
 </body>
 </html>
