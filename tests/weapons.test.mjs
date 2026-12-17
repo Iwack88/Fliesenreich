@@ -17,7 +17,7 @@ test('forge work status uses next tick iron production and available weapon capa
   const forge = addTile(s, 'waffenschmiede', 0, 0);
   const smelter = addTile(s, 'eisenschmelze', 3, 0);
   assert.equal(productionWorkStatuses(s).has(forge), false);
-  assert.equal(productionWorkStatuses(s).has(smelter), false);
+  assert.equal(productionWorkStatuses(s).get(smelter), 'inactive');
   addTile(s, 'eisenmine', 3, 1);
   addTile(s, 'eisenmine', 4, 1);
   assert.equal(productionWorkStatuses(s).get(smelter), 'active');

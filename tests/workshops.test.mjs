@@ -14,9 +14,9 @@ test('work status distinguishes full production, emergency mode and blocked buil
   const bot = addTile(s, 'rathaus', 5, 5);
   bot.owner = 'bot';
   let statuses = productionWorkStatuses(s);
-  assert.equal(statuses.get(mill), 'emergency');
+  assert.equal(statuses.get(mill), 'inactive');
   assert.equal(statuses.has(field), false);
-  assert.equal(statuses.has(tavern), false);
+  assert.equal(statuses.get(tavern), 'inactive');
   assert.equal(statuses.has(bot), false);
   addTile(s, 'feld', 1, 1);
   statuses = productionWorkStatuses(s);
@@ -25,7 +25,7 @@ test('work status distinguishes full production, emergency mode and blocked buil
   assert.equal(productionWorkStatuses(s).has(mill), false);
   s.resources.korn--;
   delete s.tiles['1,1'];
-  assert.equal(productionWorkStatuses(s).get(mill), 'emergency');
+  assert.equal(productionWorkStatuses(s).get(mill), 'inactive');
 });
 
 test('town hall remains active when its gold and tool storage is full', () => {

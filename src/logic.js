@@ -1,4 +1,4 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, LAGER_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, BOT_TURN_INTERVAL, BOT_TERRITORY_WARNING_RATIO, BOT_TERRITORY_FIELDS_PER_TURN, TERRITORY_FIELD_COST, BOT_DIFFICULTIES, BOT_GOALS, BOT_PACKS, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, WORLD_SIZES, BOT_START, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MAX_FIELD_SLOTS, SLOT_REROLL_COST, SLOT_REROLL_MAX_COST, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, DECK_CAPACITY, MAX_CRAFT_JOBS } from './config.js?v=63';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, LAGER_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, BOT_TURN_INTERVAL, BOT_TERRITORY_WARNING_RATIO, BOT_TERRITORY_FIELDS_PER_TURN, TERRITORY_FIELD_COST, BOT_DIFFICULTIES, BOT_GOALS, BOT_PACKS, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, WORLD_SIZES, BOT_START, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MAX_FIELD_SLOTS, SLOT_REROLL_COST, SLOT_REROLL_MAX_COST, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, DECK_CAPACITY, MAX_CRAFT_JOBS } from './config.js?v=65';
 
 const key = (x, y) => `${x},${y}`;
 export const DIRS4 = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -456,6 +456,27 @@ export function logisticNetworkConnected(s, tile, owner = 'player') {
     }
   }
   return false;
+}
+
+export function logisticPathToLager(s, tile, owner = 'player') {
+  if (!tile) return null;
+  const start = key(tile.x, tile.y);
+  const queue = [{ x: tile.x, y: tile.y, roadUsed: false, path: [{ x: tile.x, y: tile.y }] }];
+  const seen = new Set([start]);
+  while (queue.length) {
+    const current = queue.shift();
+    for (const [dx, dy] of DIRS4) {
+      const x = current.x + dx, y = current.y + dy, field = key(x, y);
+      if (seen.has(field)) continue;
+      seen.add(field);
+      const neighbor = tileAt(s, x, y);
+      if (!neighbor || (neighbor.owner || 'player') !== owner) continue;
+      const path = [...current.path, { x, y }];
+      if (neighbor.type === 'lager' && current.roadUsed) return path;
+      if (neighbor.type === 'weg') queue.push({ x, y, roadUsed: true, path });
+    }
+  }
+  return null;
 }
 
 export function inBounds(size, x, y) {
@@ -1703,6 +1724,10 @@ export function productionWorkStatuses(s) {
   const statuses = new Map();
   for (const tile of tiles) {
     const { base, bonus, supply } = production.get(tile);
+    if (supply && !supply.active) {
+      statuses.set(tile, 'inactive');
+      continue;
+    }
     const working = Object.keys(base).some(resource => {
       if (base[resource] + bonus[resource] <= 0) return false;
       if (resource === 'waffen') return canForge;

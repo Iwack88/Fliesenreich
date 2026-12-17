@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addTile, deleteConnectedRoads, logisticNetworkConnected, migrateState, newState, placeRoadRoute, roadBuildCandidates, productionRates, roadSegmentLimit, roadRouteLength, storageCapacity, tileProduction, updateProduction, useJoker } from '../src/logic.js';
+import { addTile, deleteConnectedRoads, logisticNetworkConnected, logisticPathToLager, migrateState, newState, placeRoadRoute, productionWorkStatuses, roadBuildCandidates, productionRates, roadSegmentLimit, roadRouteLength, storageCapacity, tileProduction, updateProduction, useJoker } from '../src/logic.js';
 
 test('road cards have rarity segment limits and place orthogonal routes', () => {
   const state = newState();
@@ -86,4 +86,20 @@ test('windmill and brewery require a road connected lager and brewery consumes c
   assert.equal(state.resources.korn, beforeCorn + 1);
   assert.equal(state.resources.bier, 2);
   assert.ok(fields.every(field => field.type === 'feld'));
+});
+
+test('logistic path highlights lager and missing supplier buildings are inactive', () => {
+  const state = newState();
+  state.tiles = {};
+  const mill = addTile(state, 'windmuehle', 0, 0);
+  addTile(state, 'feld', -1, 0);
+  addTile(state, 'weg', 1, 0);
+  addTile(state, 'lager', 2, 0);
+  assert.deepEqual(logisticPathToLager(state, mill), [
+    { x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 },
+  ]);
+  assert.equal(productionWorkStatuses(state).get(mill), 'inactive');
+
+  addTile(state, 'feld', 0, 1);
+  assert.equal(productionWorkStatuses(state).get(mill), 'active');
 });

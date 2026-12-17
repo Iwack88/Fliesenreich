@@ -1,5 +1,5 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, START_SIZE, DEFAULT_WORLD_SIZE, WORLD_SIZES, TERRITORY_FIELD_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, LAGER_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=63';
-import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTurnInterval, botTerritoryStatus, botPackPriority, tileAt, worldOrigin, inPlayerTerritory, inBotTerritory, territoryCells, fieldSlots, fieldRerollCost, paidFieldReroll, claimCandidates, canClaimField, claimFields, drawCard, returnHand, placeHand, placeRoadRoute, roadBuildCandidates, roadSegmentLimit, roadRouteLength, validRoadRoute, deleteConnectedRoads, logisticNetworkConnected, devGiveCard, devGiveAllCards, devClearCards, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, startResearch, startPackResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=85';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, START_SIZE, DEFAULT_WORLD_SIZE, WORLD_SIZES, TERRITORY_FIELD_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, LAGER_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=65';
+import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTurnInterval, botTerritoryStatus, botPackPriority, tileAt, worldOrigin, inPlayerTerritory, inBotTerritory, territoryCells, fieldSlots, fieldRerollCost, paidFieldReroll, claimCandidates, canClaimField, claimFields, drawCard, returnHand, placeHand, placeRoadRoute, roadBuildCandidates, roadSegmentLimit, roadRouteLength, validRoadRoute, deleteConnectedRoads, logisticNetworkConnected, logisticPathToLager, devGiveCard, devGiveAllCards, devClearCards, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, startResearch, startPackResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=89';
 
 const SAVE_KEY = 'fliesenreich-save-v9';
 const TILE = 96;
@@ -2289,6 +2289,7 @@ function drawTile(tile, x, y, alpha = 1) {
   const def = TILES[tile.type];
   ctx.save();
   ctx.globalAlpha = alpha;
+  if (showWork && productionWorkStatuses(state).get(tile) === 'inactive') ctx.filter = 'grayscale(.75) brightness(.72)';
   ctx.fillStyle = DEFAULT_GROUND;
   ctx.fillRect(x + 2, y + 2, TILE - 4, TILE - 4);
   if (tile.type === 'weg') {
@@ -2387,6 +2388,33 @@ function drawWorkStatus(tile, status) {
   ctx.textBaseline = 'middle';
   ctx.fillText(status === 'active' ? '✓' : '!', x, y + 1);
   ctx.restore();
+}
+
+function drawLogisticLinks() {
+  for (const tile of Object.values(state.tiles)) {
+    if ((tile.owner || 'player') !== 'player') continue;
+    if (!['windmuehle', 'brauerei'].includes(tile.type)) continue;
+    const path = logisticPathToLager(state, tile);
+    if (!path?.length) continue;
+    ctx.save();
+    ctx.strokeStyle = '#62ef9c';
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    path.forEach((point, index) => {
+      const cx = (point.x + 0.5) * TILE, cy = (point.y + 0.5) * TILE;
+      if (!index) ctx.moveTo(cx, cy); else ctx.lineTo(cx, cy);
+    });
+    ctx.stroke();
+    const lager = path.at(-1);
+    ctx.fillStyle = 'rgba(76,220,112,.26)';
+    ctx.fillRect(lager.x * TILE + 3, lager.y * TILE + 3, TILE - 6, TILE - 6);
+    ctx.strokeStyle = '#55f58d';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(lager.x * TILE + 5, lager.y * TILE + 5, TILE - 10, TILE - 10);
+    ctx.restore();
+  }
 }
 
 function drawShield(tile, permanent = false) {
@@ -2894,6 +2922,7 @@ function draw() {
     }
   }
   if (showClusters) drawProductionClusters(tiles);
+  if (showWork) drawLogisticLinks();
   if (showWork) {
     for (const [tile, status] of productionWorkStatuses(state)) {
       drawWorkStatus(animatedPosition(tile, animNow) || tile, status);
