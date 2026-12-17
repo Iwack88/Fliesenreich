@@ -1,4 +1,4 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, LAGER_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, BOT_TURN_INTERVAL, BOT_TERRITORY_WARNING_RATIO, BOT_TERRITORY_FIELDS_PER_TURN, TERRITORY_FIELD_COST, BOT_DIFFICULTIES, BOT_GOALS, BOT_PACKS, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, WORLD_SIZES, BOT_START, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MAX_FIELD_SLOTS, SLOT_REROLL_COST, SLOT_REROLL_MAX_COST, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, DECK_CAPACITY, MAX_CRAFT_JOBS } from './config.js?v=60';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, LAGER_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, BOT_TURN_INTERVAL, BOT_TERRITORY_WARNING_RATIO, BOT_TERRITORY_FIELDS_PER_TURN, TERRITORY_FIELD_COST, BOT_DIFFICULTIES, BOT_GOALS, BOT_PACKS, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, WORLD_SIZES, BOT_START, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MAX_FIELD_SLOTS, SLOT_REROLL_COST, SLOT_REROLL_MAX_COST, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, DECK_CAPACITY, MAX_CRAFT_JOBS } from './config.js?v=62';
 
 const key = (x, y) => `${x},${y}`;
 export const DIRS4 = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -729,6 +729,42 @@ export function packChances(pack) {
 }
 
 export const cardCount = (s) => s.deck.length + (s.hand ? 1 : 0);
+
+export function devGiveCard(s, type, rarity = 'common', owner = 'player') {
+  if (!CARDS[type]) return false;
+  if (!RARITY[rarity]) rarity = 'common';
+  const account = owner === 'bot' ? s.bot : s;
+  if (!account) return false;
+  account.deck ||= [];
+  account.deckRarities ||= [];
+  account.deck.push(type);
+  account.deckRarities.push(rarity);
+  if (owner === 'bot') account.roundPending = true;
+  return true;
+}
+
+export function devGiveAllCards(s, rarity = 'common', owner = 'player') {
+  if (!RARITY[rarity]) rarity = 'common';
+  let given = 0;
+  for (const type of Object.keys(CARDS)) {
+    if (devGiveCard(s, type, rarity, owner)) given++;
+  }
+  return given;
+}
+
+export function devClearCards(s, owner = 'player') {
+  const account = owner === 'bot' ? s.bot : s;
+  if (!account) return false;
+  account.deck = [];
+  account.deckRarities = [];
+  if (owner === 'player') {
+    account.hand = null;
+    account.handRarity = null;
+  } else {
+    account.roundPending = false;
+  }
+  return true;
+}
 
 export function shopStatus(s) {
   return { open: true, remaining: SHOP_INTERVAL - s.shop.elapsed };

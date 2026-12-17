@@ -1,5 +1,5 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, START_SIZE, DEFAULT_WORLD_SIZE, WORLD_SIZES, TERRITORY_FIELD_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, LAGER_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=60';
-import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTurnInterval, botTerritoryStatus, botPackPriority, tileAt, worldOrigin, inPlayerTerritory, inBotTerritory, territoryCells, fieldSlots, fieldRerollCost, paidFieldReroll, claimCandidates, canClaimField, claimFields, drawCard, returnHand, placeHand, placeRoadRoute, roadSegmentLimit, roadRouteLength, validRoadRoute, deleteConnectedRoads, logisticNetworkConnected, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, startResearch, startPackResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=81';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, START_SIZE, DEFAULT_WORLD_SIZE, WORLD_SIZES, TERRITORY_FIELD_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, LAGER_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=62';
+import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTurnInterval, botTerritoryStatus, botPackPriority, tileAt, worldOrigin, inPlayerTerritory, inBotTerritory, territoryCells, fieldSlots, fieldRerollCost, paidFieldReroll, claimCandidates, canClaimField, claimFields, drawCard, returnHand, placeHand, placeRoadRoute, roadSegmentLimit, roadRouteLength, validRoadRoute, deleteConnectedRoads, logisticNetworkConnected, devGiveCard, devGiveAllCards, devClearCards, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, startResearch, startPackResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=83';
 
 const SAVE_KEY = 'fliesenreich-save-v9';
 const TILE = 96;
@@ -1154,6 +1154,101 @@ $('btn-new-game').onclick = () => {
   body.append(label, cancel, confirm);
 };
 
+function showDevCardsMenu() {
+  const body = openOverlay('Entwickler · Karten', 'dev-cards');
+  body.innerHTML = '';
+
+  const controls = document.createElement('div');
+  controls.className = 'dev-card-controls';
+
+  const ownerLabel = document.createElement('label');
+  ownerLabel.textContent = 'Ziel ';
+  const owner = document.createElement('select');
+  owner.id = 'dev-card-owner';
+  owner.innerHTML = '<option value="player">Spieler</option><option value="bot">Bot</option>';
+  ownerLabel.appendChild(owner);
+
+  const rarityLabel = document.createElement('label');
+  rarityLabel.textContent = ' Seltenheit ';
+  const rarity = document.createElement('select');
+  rarity.id = 'dev-card-rarity';
+  for (const id of Object.keys(RARITY)) {
+    const option = document.createElement('option');
+    option.value = id;
+    option.textContent = RARITY[id].name;
+    rarity.appendChild(option);
+  }
+  rarity.value = 'epic';
+  rarityLabel.appendChild(rarity);
+  controls.append(ownerLabel, rarityLabel);
+  body.appendChild(controls);
+
+  const actions = document.createElement('div');
+  actions.className = 'filters';
+  const giveAll = document.createElement('button');
+  giveAll.textContent = 'Alle Karten geben';
+  giveAll.onclick = () => {
+    const given = devGiveAllCards(state, rarity.value, owner.value);
+    save();
+    refreshTargets();
+    updateDevStatus();
+    renderQueue();
+    toast(`${given} Karten ins ${owner.value === 'bot' ? 'Bot-' : ''}Deck gegeben`);
+  };
+  const clear = document.createElement('button');
+  clear.textContent = 'Deck leeren';
+  clear.onclick = () => {
+    devClearCards(state, owner.value);
+    save();
+    refreshTargets();
+    updateDevStatus();
+    renderQueue();
+    toast(`${owner.value === 'bot' ? 'Bot-' : ''}Deck geleert`);
+  };
+  const back = document.createElement('button');
+  back.textContent = 'Zurück';
+  back.onclick = showDevMenu;
+  actions.append(giveAll, clear, back);
+  body.appendChild(actions);
+
+  const categories = {
+    landschaft: 'Landschaft',
+    industrie: 'Industrie',
+    siedlung: 'Siedlung',
+    verteidigung: 'Verteidigung',
+    infrastruktur: 'Infrastruktur',
+    joker: 'Joker',
+    gefahr: 'Gefahr',
+  };
+  for (const [category, label] of Object.entries(categories)) {
+    const cards = Object.keys(CARDS).filter(id => {
+      if (JOKERS[id]) return category === 'joker';
+      if (HAZARDS[id]) return category === 'gefahr';
+      return TILES[id]?.category === category;
+    });
+    if (!cards.length) continue;
+    const title = document.createElement('h3');
+    title.className = 'section-title';
+    title.textContent = label;
+    body.appendChild(title);
+    for (const id of cards) {
+      const card = CARDS[id];
+      const button = document.createElement('button');
+      button.className = 'row';
+      button.innerHTML = `${card.icon || '🎴'} ${card.name}`;
+      button.onclick = () => {
+        if (!devGiveCard(state, id, rarity.value, owner.value)) return;
+        save();
+        refreshTargets();
+        updateDevStatus();
+        renderQueue();
+        toast(`${card.name} (${RARITY[rarity.value].name}) ins ${owner.value === 'bot' ? 'Bot-' : ''}Deck gegeben`);
+      };
+      body.appendChild(button);
+    }
+  }
+}
+
 function showDevMenu() {
   const body = openOverlay('Entwickler-Menü', 'dev');
   body.innerHTML = '<p>Schwierigkeit des Bots – jederzeit änderbar.</p>';
@@ -1174,6 +1269,11 @@ function showDevMenu() {
     levels.appendChild(button);
   }
   body.appendChild(levels);
+  const cardDev = document.createElement('button');
+  cardDev.id = 'dev-card-menu';
+  cardDev.textContent = '🎴 Karten spawnen';
+  cardDev.onclick = showDevCardsMenu;
+  body.appendChild(cardDev);
   const status = document.createElement('div');
   status.id = 'dev-bot-status';
   status.className = 'workshop dev-bot-status';
