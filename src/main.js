@@ -1,5 +1,5 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, START_SIZE, DEFAULT_WORLD_SIZE, WORLD_SIZES, TERRITORY_FIELD_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, LAGER_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=65';
-import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTurnInterval, botTerritoryStatus, botPackPriority, tileAt, worldOrigin, inPlayerTerritory, inBotTerritory, territoryCells, fieldSlots, fieldRerollCost, paidFieldReroll, claimCandidates, canClaimField, claimFields, drawCard, returnHand, placeHand, placeRoadRoute, roadBuildCandidates, roadSegmentLimit, roadRouteLength, validRoadRoute, deleteConnectedRoads, logisticNetworkConnected, logisticPathToLager, devGiveCard, devGiveAllCards, devClearCards, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, startResearch, startPackResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=90';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, START_SIZE, DEFAULT_WORLD_SIZE, WORLD_SIZES, TERRITORY_FIELD_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, LAGER_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=67';
+import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTurnInterval, botTerritoryStatus, botPackPriority, tileAt, worldOrigin, inPlayerTerritory, inBotTerritory, territoryCells, fieldSlots, fieldRerollCost, paidFieldReroll, claimCandidates, canClaimField, claimFields, drawCard, returnHand, placeHand, placeRoadRoute, roadBuildCandidates, roadSegmentLimit, roadRouteLength, validRoadRoute, deleteConnectedRoads, logisticNetworkConnected, logisticPathToLager, devGiveCard, devGiveAllCards, devClearCards, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, startResearch, startPackResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=92';
 
 const SAVE_KEY = 'fliesenreich-save-v9';
 const TILE = 96;
@@ -2285,6 +2285,68 @@ function drawTerrain(type, x, y) {
   ctx.restore();
 }
 
+function roadConnections(tile) {
+  return {
+    north: tileAt(state, tile.x, tile.y - 1)?.type === 'weg',
+    east: tileAt(state, tile.x + 1, tile.y)?.type === 'weg',
+    south: tileAt(state, tile.x, tile.y + 1)?.type === 'weg',
+    west: tileAt(state, tile.x - 1, tile.y)?.type === 'weg',
+  };
+}
+
+function drawRoadTile(tile, x, y) {
+  const connections = roadConnections(tile);
+  const cx = x + TILE / 2, cy = y + TILE / 2;
+  const roadWidth = 42;
+  const dirt = '#9a7449';
+  const dirtDark = '#735838';
+  const dirtLight = '#b09264';
+
+  ctx.fillStyle = '#4e9c45';
+  ctx.fillRect(x + 2, y + 2, TILE - 4, TILE - 4);
+
+  ctx.fillStyle = dirt;
+  ctx.fillRect(cx - roadWidth / 2, cy - roadWidth / 2, roadWidth, roadWidth);
+  if (connections.north) ctx.fillRect(cx - roadWidth / 2, y + 2, roadWidth, cy - y);
+  if (connections.east) ctx.fillRect(cx, cy - roadWidth / 2, x + TILE - cx - 2, roadWidth);
+  if (connections.south) ctx.fillRect(cx - roadWidth / 2, cy, roadWidth, y + TILE - cy - 2);
+  if (connections.west) ctx.fillRect(x + 2, cy - roadWidth / 2, cx - x - 2, roadWidth);
+
+  ctx.fillStyle = dirtLight;
+  ctx.globalAlpha *= 0.72;
+  if (connections.north) ctx.fillRect(cx - 4, y + 7, 8, cy - y - 8);
+  if (connections.east) ctx.fillRect(cx, cy - 4, x + TILE - cx - 7, 8);
+  if (connections.south) ctx.fillRect(cx - 4, cy, 8, y + TILE - cy - 7);
+  if (connections.west) ctx.fillRect(x + 7, cy - 4, cx - x - 8, 8);
+  ctx.globalAlpha /= 0.72;
+
+  ctx.fillStyle = '#d0c39a';
+  const seed = ((tile.x * 73856093) ^ (tile.y * 19349663)) >>> 0;
+  for (let i = 0; i < 12; i++) {
+    const px = x + 12 + ((seed + i * 37) % (TILE - 24));
+    const py = y + 12 + ((seed + i * 71) % (TILE - 24));
+    ctx.beginPath();
+    ctx.arc(px, py, 1.5 + (i % 3), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = '#5ea451';
+  for (let i = 0; i < 7; i++) {
+    const angle = (seed + i * 97) % 360;
+    const radius = 38 + (i % 3) * 3;
+    const px = cx + Math.cos(angle) * radius * 0.55;
+    const py = cy + Math.sin(angle) * radius * 0.55;
+    ctx.fillRect(px - 2, py - 2, 4, 4);
+  }
+
+  ctx.strokeStyle = dirtDark;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(cx - roadWidth / 2, cy - roadWidth / 2, roadWidth, roadWidth);
+  ctx.strokeStyle = 'rgba(53,66,39,.55)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x + 2, y + 2, TILE - 4, TILE - 4);
+}
+
 function drawTile(tile, x, y, alpha = 1) {
   const def = TILES[tile.type];
   ctx.save();
@@ -2293,20 +2355,7 @@ function drawTile(tile, x, y, alpha = 1) {
   ctx.fillStyle = DEFAULT_GROUND;
   ctx.fillRect(x + 2, y + 2, TILE - 4, TILE - 4);
   if (tile.type === 'weg') {
-    ctx.fillStyle = '#8a6947';
-    ctx.fillRect(x + 3, y + 3, TILE - 6, TILE - 6);
-    ctx.strokeStyle = '#5d4531';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(x + 3, y + 3, TILE - 6, TILE - 6);
-    ctx.fillStyle = '#b9aa8a';
-    for (let row = 0; row < 3; row++) {
-      for (let col = 0; col < 3; col++) {
-        if ((row + col + ((tile.x + tile.y) & 1)) % 2) continue;
-        ctx.beginPath();
-        ctx.arc(x + 17 + col * 31, y + 17 + row * 31, 5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
+    drawRoadTile(tile, x, y);
     ctx.restore();
   } else
   if (images[tile.type]) {
@@ -2653,8 +2702,8 @@ function draw() {
     if (pos) { animated.push([t, pos]); continue; }
     drawTile(t, t.x * TILE, t.y * TILE);
     if (t.type === 'weg' && showRoadLines) {
-      ctx.strokeStyle = '#d1d1c4';
-      ctx.lineWidth = 18;
+      ctx.strokeStyle = 'rgba(92,66,43,.48)';
+      ctx.lineWidth = 4;
       ctx.lineCap = 'round';
       ctx.beginPath();
       const cx = (t.x + 0.5) * TILE, cy = (t.y + 0.5) * TILE;
