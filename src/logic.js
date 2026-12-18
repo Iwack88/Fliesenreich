@@ -1,4 +1,4 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, LAGER_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, BOT_TURN_INTERVAL, BOT_TERRITORY_WARNING_RATIO, BOT_TERRITORY_FIELDS_PER_TURN, TERRITORY_FIELD_COST, BOT_DIFFICULTIES, BOT_GOALS, BOT_PACKS, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, WORLD_SIZES, BOT_START, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MAX_FIELD_SLOTS, SLOT_REROLL_COST, SLOT_REROLL_MAX_COST, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, DECK_CAPACITY, MAX_CRAFT_JOBS } from './config.js?v=67';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, START_GOLD, START_TILE, TOWN_HALL_OUTPUT, START_DECK, START_RESOURCES, BASE_CAPACITY, STORAGE_BONUS, LAGER_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, BOT_TURN_INTERVAL, BOT_TERRITORY_WARNING_RATIO, BOT_TERRITORY_FIELDS_PER_TURN, TERRITORY_FIELD_COST, BOT_DIFFICULTIES, BOT_GOALS, BOT_PACKS, GUARD_RADIUS, QUESTS, QUEST_REWARD, PACKS, SHUFFLE_COST, DELETE_CARD_REWARD, FORTIFY_COST, WEAPON_IRON_COST, UNDELETABLE_CARDS, START_SIZE, WORLD_SIZE, WORLD_SIZES, BOT_START, RESEARCH_COST, RESEARCH_DURATION, SHOP_INTERVAL, SHOP_OFFER_COUNT, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SPECIAL_SLOT_SHARE, SPECIAL_SLOT_CLEARANCE, MAX_FIELD_SLOTS, SLOT_REROLL_COST, SLOT_REROLL_MAX_COST, MOVE_STEP_COST, SWAP_COST, FREE_MOVE_JOKER, DECK_CAPACITY, DECK_RESEARCH, FREE_DECK_INTERVAL, FAST_FREE_DECK_INTERVAL, FREE_DECK_RESEARCH_COST, FREE_DECK_RESEARCH_DURATION, FREE_DECK_CARD_COUNT, MAX_CRAFT_JOBS } from './config.js?v=70';
 
 const key = (x, y) => `${x},${y}`;
 export const DIRS4 = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -83,6 +83,14 @@ function shuffledSlots(options) {
 export function newState(worldSize = WORLD_SIZE) {
   if (!WORLD_SIZES.includes(worldSize)) throw new Error(`Ungültige Spielfeldgröße: ${worldSize}`);
   const s = { gold: START_GOLD, resources: { ...START_RESOURCES }, research: { completed: false, endsAt: null }, productionAt: Date.now(), banditElapsed: 0, packs: {}, crafting: [], size: WORLD_SIZE, influenceSize: START_SIZE, playerOrigin: { x: -START_SIZE / 2, y: -START_SIZE / 2 }, bot: { ...BOT_START, roundElapsed: 0, roundPending: false, turnCount: 0, lastTurnPlaced: 0, difficulty: 'easy', resourceBonusApplied: 0 }, nextId: 1, tiles: {}, tileSlots: {}, discoveredSlotTypes: [], hand: null, deck: shuffled(Object.entries(START_DECK).flatMap(([id, n]) => Array(n).fill(id))) };
+  s.deckCapacityLevel = 0;
+  s.deckResearch = [
+    { completed: false, endsAt: null },
+    { completed: false, endsAt: null },
+  ];
+  s.freeDeckResearch = { completed: false, endsAt: null };
+  s.freeDeckElapsed = 0;
+  s.freeDeckReady = false;
   s.size = worldSize;
   s.bot.x = s.playerOrigin.x + worldSize - START_SIZE / 2;
   s.bot.y = s.playerOrigin.y + worldSize - START_SIZE / 2;
@@ -200,6 +208,31 @@ function addSpecialSlots(s, isNew = () => true) {
 
 export function migrateState(s, now = Date.now()) {
   let changed = false;
+  if (!Number.isInteger(s.deckCapacityLevel) || s.deckCapacityLevel < 0) {
+    s.deckCapacityLevel = 0;
+    changed = true;
+  }
+  s.deckCapacityLevel = Math.min(s.deckCapacityLevel, DECK_RESEARCH.length);
+  if (!Array.isArray(s.deckResearch) || s.deckResearch.length !== DECK_RESEARCH.length) {
+    s.deckResearch = DECK_RESEARCH.map(() => ({ completed: false, endsAt: null }));
+    for (let i = 0; i < s.deckCapacityLevel && i < s.deckResearch.length; i++) s.deckResearch[i].completed = true;
+    changed = true;
+  }
+  let completedDeckLevels = 0;
+  for (const research of s.deckResearch) {
+    if (!research.completed) break;
+    completedDeckLevels++;
+  }
+  if (s.deckCapacityLevel !== completedDeckLevels) {
+    s.deckCapacityLevel = completedDeckLevels;
+    changed = true;
+  }
+  if (!s.freeDeckResearch) {
+    s.freeDeckResearch = { completed: false, endsAt: null };
+    changed = true;
+  }
+  if (s.freeDeckElapsed == null) { s.freeDeckElapsed = 0; changed = true; }
+  if (s.freeDeckReady == null) { s.freeDeckReady = false; changed = true; }
   for (const tile of Object.values(s.tiles || {})) {
     if (['lagerhalle', 'kornlager', 'goldlager'].includes(tile.type)) {
       tile.type = 'lager';
@@ -732,6 +765,57 @@ export function startPackResearch(s, now = Date.now()) {
   return true;
 }
 
+export function deckCapacity(s) {
+  const level = Math.min(s?.deckCapacityLevel || 0, DECK_RESEARCH.length);
+  return DECK_CAPACITY + level * 2;
+}
+
+export function startDeckCapacityResearch(s, index, now = Date.now()) {
+  const research = s.deckResearch?.[index];
+  const definition = DECK_RESEARCH[index];
+  if (!research || !definition || research.completed || research.endsAt != null) return false;
+  if (index > 0 && !s.deckResearch[index - 1]?.completed) return false;
+  if ((s.resources.forschung ?? 0) < definition.cost) return false;
+  s.resources.forschung -= definition.cost;
+  research.endsAt = now + definition.duration;
+  return true;
+}
+
+export function startFreeDeckResearch(s, now = Date.now()) {
+  if (!s.freeDeckResearch || s.freeDeckResearch.completed || s.freeDeckResearch.endsAt != null) return false;
+  if ((s.resources.forschung ?? 0) < FREE_DECK_RESEARCH_COST) return false;
+  s.resources.forschung -= FREE_DECK_RESEARCH_COST;
+  s.freeDeckResearch.endsAt = now + FREE_DECK_RESEARCH_DURATION;
+  return true;
+}
+
+export function freeDeckInterval(s) {
+  return s?.freeDeckResearch?.completed ? FAST_FREE_DECK_INTERVAL : FREE_DECK_INTERVAL;
+}
+
+export function advanceFreeDeck(s, elapsedMs) {
+  if (!Number.isFinite(elapsedMs) || elapsedMs < 0) return false;
+  s.freeDeckElapsed = (s.freeDeckElapsed || 0) + elapsedMs;
+  const interval = freeDeckInterval(s);
+  if (s.freeDeckElapsed < interval) return false;
+  s.freeDeckElapsed %= interval;
+  s.freeDeckReady = true;
+  return true;
+}
+
+export function claimFreeDeck(s) {
+  if (!s.freeDeckReady) return null;
+  const available = Math.max(0, deckCapacity(s) - cardCount(s));
+  if (available < FREE_DECK_CARD_COUNT) return null;
+  const pool = Object.keys(CARDS).filter(type =>
+    type !== 'banditen' && type !== 'banditen_niete' && type !== 'rathaus');
+  const cards = shuffled(pool).slice(0, FREE_DECK_CARD_COUNT);
+  addCards(s, cards);
+  s.freeDeckReady = false;
+  s.freeDeckElapsed = 0;
+  return cards;
+}
+
 export function placeCells(s) {
   const cells = [];
   const origin = worldOrigin(s);
@@ -837,7 +921,7 @@ export function advanceShop(s, elapsedMs) {
 export function buyShopCard(s, card, round) {
   if (!shopStatus(s).open || s.shop.round !== round) return false;
   const offer = s.shop.offers.find(offer => offer.card === card);
-  if (!offer || offer.bought || s.gold < offer.price || cardCount(s) >= DECK_CAPACITY) return false;
+  if (!offer || offer.bought || s.gold < offer.price || cardCount(s) >= deckCapacity(s)) return false;
   if (card === 'banditen_niete' && !banditCandidates(s).length) return false;
   s.gold -= offer.price;
   if (card === 'banditen_niete') {
@@ -1801,12 +1885,16 @@ export function updateProduction(s, now = Date.now()) {
     s.crafting = s.crafting.filter(job => job.endsAt > now);
     changed = true;
   }
-  for (const research of [s.research, s.packResearch]) {
+  for (const research of [s.research, s.packResearch, s.freeDeckResearch, ...(s.deckResearch || [])]) {
     if (research && !research.completed && research.endsAt != null && research.endsAt <= now) {
       research.completed = true;
       research.endsAt = null;
       changed = true;
     }
+  }
+  if (Array.isArray(s.deckResearch)) {
+    s.deckCapacityLevel = s.deckResearch.findIndex(research => !research.completed);
+    if (s.deckCapacityLevel < 0) s.deckCapacityLevel = DECK_RESEARCH.length;
   }
   return changed;
 }
@@ -2077,7 +2165,7 @@ export function openPack(s, packId) {
   }
   const cards = s.pendingPacks[packId];
   const values = cards.filter(card => card !== 'banditen_niete');
-  const available = Math.max(0, DECK_CAPACITY - cardCount(s));
+  const available = Math.max(0, deckCapacity(s) - cardCount(s));
   if (values.length > available) return { status: 'full', needed: values.length, available };
   if (cards.includes('banditen_niete') && !banditCandidates(s).length) return { status: 'blocked' };
   const bandit = cards.includes('banditen_niete') ? spawnBanditEvent(s) : null;

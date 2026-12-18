@@ -27,6 +27,15 @@ export const MOVE_STEP_COST = { common: 10, uncommon: 15, rare: 20, epic: 30 };
 export const SWAP_COST = 50;
 export const FREE_MOVE_JOKER = 5;
 export const DECK_CAPACITY = 6;
+export const DECK_RESEARCH = [
+  { name: 'Deckgröße I', from: 6, to: 8, cost: 150, duration: 20 * 60 * 1000 },
+  { name: 'Deckgröße II', from: 8, to: 10, cost: 300, duration: 30 * 60 * 1000 },
+];
+export const FREE_DECK_INTERVAL = 24 * 60 * 60 * 1000;
+export const FAST_FREE_DECK_INTERVAL = 10 * 60 * 60 * 1000;
+export const FREE_DECK_RESEARCH_COST = 200;
+export const FREE_DECK_RESEARCH_DURATION = 30 * 60 * 1000;
+export const FREE_DECK_CARD_COUNT = 6;
 export const BOT_TURN_INTERVAL = 30 * 60 * 1000;
 export const BOT_TERRITORY_WARNING_RATIO = 0.75;
 export const BOT_DIFFICULTIES = {

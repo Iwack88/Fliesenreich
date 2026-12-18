@@ -1,5 +1,5 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, START_SIZE, DEFAULT_WORLD_SIZE, WORLD_SIZES, TERRITORY_FIELD_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, LAGER_BONUS, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=67';
-import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTurnInterval, botTerritoryStatus, botPackPriority, tileAt, worldOrigin, inPlayerTerritory, inBotTerritory, territoryCells, fieldSlots, fieldRerollCost, paidFieldReroll, claimCandidates, canClaimField, claimFields, drawCard, returnHand, placeHand, placeRoadRoute, roadBuildCandidates, roadSegmentLimit, roadRouteLength, validRoadRoute, deleteConnectedRoads, logisticNetworkConnected, logisticPathToLager, devGiveCard, devGiveAllCards, devClearCards, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, startResearch, startPackResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=92';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, START_SIZE, DEFAULT_WORLD_SIZE, WORLD_SIZES, TERRITORY_FIELD_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, LAGER_BONUS, DECK_RESEARCH, FREE_DECK_RESEARCH_COST, FREE_DECK_RESEARCH_DURATION, FREE_DECK_CARD_COUNT, FREE_DECK_INTERVAL, FAST_FREE_DECK_INTERVAL, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=70';
+import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTurnInterval, botTerritoryStatus, botPackPriority, tileAt, worldOrigin, inPlayerTerritory, inBotTerritory, territoryCells, fieldSlots, fieldRerollCost, paidFieldReroll, claimCandidates, canClaimField, claimFields, deckCapacity, startDeckCapacityResearch, freeDeckInterval, advanceFreeDeck, claimFreeDeck, drawCard, returnHand, placeHand, placeRoadRoute, roadBuildCandidates, roadSegmentLimit, roadRouteLength, validRoadRoute, deleteConnectedRoads, logisticNetworkConnected, logisticPathToLager, devGiveCard, devGiveAllCards, devClearCards, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, startResearch, startPackResearch, startFreeDeckResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=96';
 
 const SAVE_KEY = 'fliesenreich-save-v9';
 const TILE = 96;
@@ -886,10 +886,11 @@ function renderQueue() {
   if (key === queueKey) return;
   queueKey = key;
   const card = CARDS[id];
-  $('queue').setAttribute('aria-label', `Deck öffnen, ${cardCount(state)} von ${DECK_CAPACITY} Karten${card ? `, ${card.name} ausgewählt` : ''}`);
+  const capacity = deckCapacity(state);
+  $('queue').setAttribute('aria-label', `Deck öffnen, ${cardCount(state)} von ${capacity} Karten${card ? `, ${card.name} ausgewählt` : ''}`);
   $('queue').innerHTML = card
-    ? `<span class="queue-label">Deck · ${cardCount(state)}/${DECK_CAPACITY}</span>${cardArt(id)}<b>${card.name}</b>${TILES[id] ? `<span class="rarity-label" style="color:${RARITY[rarity].color}">${RARITY[rarity].name}</span>` : ''}<span>${heldTile ? 'Ziehen oder Deck öffnen' : 'Deck öffnen'}</span>`
-    : `<span class="queue-label">Deck · ${cardCount(state)}/${DECK_CAPACITY}</span><b>🎴 Karten wählen</b>`;
+    ? `<span class="queue-label">Deck · ${cardCount(state)}/${capacity}</span>${cardArt(id)}<b>${card.name}</b>${TILES[id] ? `<span class="rarity-label" style="color:${RARITY[rarity].color}">${RARITY[rarity].name}</span>` : ''}<span>${heldTile ? 'Ziehen oder Deck öffnen' : 'Deck öffnen'}</span>`
+    : `<span class="queue-label">Deck · ${cardCount(state)}/${capacity}</span><b>🎴 Karten wählen</b>`;
 }
 
 function updateHud() {
@@ -1529,7 +1530,7 @@ function showInventory() {
   body.innerHTML = '';
   const capacity = document.createElement('div');
   capacity.className = 'pack-chances deck-capacity';
-  capacity.textContent = `Deck: ${cardCount(state)}/${DECK_CAPACITY} Karten einschließlich ausgewählter Karte.`;
+  capacity.textContent = `Deck: ${cardCount(state)}/${deckCapacity(state)} Karten einschließlich ausgewählter Karte.`;
   body.appendChild(capacity);
   const packTitle = document.createElement('h3');
   packTitle.className = 'section-title';
@@ -1546,7 +1547,7 @@ function showInventory() {
     row.className = 'pack';
     const name = id === 'starthilfe' ? 'Starthilfe-Pack' : PACKS[id].name;
     const needed = state.pendingPacks?.[id]?.filter(card => card !== 'banditen_niete').length;
-    const available = Math.max(0, DECK_CAPACITY - cardCount(state));
+    const available = Math.max(0, deckCapacity(state) - cardCount(state));
     const locked = id === 'gebiet' && !state.packResearch.completed;
     row.innerHTML = `<span>📦 ${name} ×${count}${locked ? '<br>Zuerst Gebiets-Joker-Pack erforschen.' : ''}${needed > available ? `<br>Benötigt ${needed} freie Plätze, verfügbar: ${available}.` : ''}</span>`;
     const btn = document.createElement('button');
@@ -1578,7 +1579,7 @@ function showInventory() {
 }
 
 function showDeck() {
-  const body = openOverlay(`Deck (${cardCount(state)}/${DECK_CAPACITY})`, 'deck');
+  const body = openOverlay(`Deck (${cardCount(state)}/${deckCapacity(state)})`, 'deck');
   body.innerHTML = '';
   const hint = document.createElement('div');
   hint.className = 'pack-chances deck-capacity';
@@ -1682,12 +1683,13 @@ function updateShopView() {
     $('overlay-box').scrollTop = scroll;
     return;
   }
-  $('shop-sale-status').textContent = `Shop dauerhaft geöffnet · neue Angebote in ${formatTime(sale.remaining)} aktiver Spielzeit. ${SHOP_DISCOUNT * 100} % Rabatt; jede Karte einmal verfügbar. Deck: ${cardCount(state)}/${DECK_CAPACITY}${cardCount(state) >= DECK_CAPACITY ? ' · Deck voll, erst eine Karte einsetzen oder löschen.' : ''}`;
+  const capacity = deckCapacity(state);
+  $('shop-sale-status').textContent = `Shop dauerhaft geöffnet · neue Angebote in ${formatTime(sale.remaining)} aktiver Spielzeit. ${SHOP_DISCOUNT * 100} % Rabatt; jede Karte einmal verfügbar. Deck: ${cardCount(state)}/${capacity}${cardCount(state) >= capacity ? ' · Deck voll, erst eine Karte einsetzen oder löschen.' : ''}`;
   for (const offer of state.shop.offers) {
     const button = document.querySelector(`[data-shop-card="${offer.card}"]`);
     if (!button) continue;
     button.textContent = offer.bought ? 'Ausverkauft' : `Kaufen · ${offer.price} ${GOLD_ICON}`;
-    button.disabled = !sale.open || offer.bought || state.gold < offer.price || cardCount(state) >= DECK_CAPACITY;
+    button.disabled = !sale.open || offer.bought || state.gold < offer.price || cardCount(state) >= deckCapacity(state);
   }
 }
 
@@ -1702,7 +1704,13 @@ function showResearch() {
     <div class="workshop"><b>🗺️ Felder kaufen</b><div class="pack-chances">Schaltet den Kauf angrenzender Felder für ${TERRITORY_FIELD_COST} Gold pro Feld frei.</div>
     <div id="research-status"></div><button id="research-start">Forschen · ${RESEARCH_COST} 🔬</button></div>
     <div class="workshop"><b>📦 Gebiets-Joker-Pack</b><div class="pack-chances">Nach dem Feldkauf erforschbar; kann Gebiets-Joker und bestehende Joker enthalten.</div>
-    <div id="pack-research-status"></div><button id="pack-research-start">Forschen · ${RESEARCH_COST} 🔬</button></div>`;
+    <div id="pack-research-status"></div><button id="pack-research-start">Forschen · ${RESEARCH_COST} 🔬</button></div>
+    <div class="workshop"><b>🎴 Deckgröße I</b><div class="pack-chances">Erhöht das Deck von 6 auf 8 Karten.</div>
+    <div id="deck-research-0-status"></div><button id="deck-research-0-start">Forschen · ${DECK_RESEARCH[0].cost} 🔬</button></div>
+    <div class="workshop"><b>🎴 Deckgröße II</b><div class="pack-chances">Erhöht das Deck von 8 auf 10 Karten.</div>
+    <div id="deck-research-1-status"></div><button id="deck-research-1-start">Forschen · ${DECK_RESEARCH[1].cost} 🔬</button></div>
+    <div class="workshop"><b>🎁 Gratis-Karten alle 24 Stunden</b><div class="pack-chances">Erhalte alle 24 Stunden ein zufälliges Deck mit 6 Karten.</div>
+    <div id="free-deck-status"></div><button id="free-deck-research-start">Forschung verkürzen · ${FREE_DECK_RESEARCH_COST} 🔬</button><button id="free-deck-claim">Gratis-Deck abholen</button></div>`;
   for (const [id, start] of [['research-start', startResearch], ['pack-research-start', startPackResearch]]) {
     $(id).onclick = () => {
       syncBandits();
@@ -1713,6 +1721,34 @@ function showResearch() {
       toast('Forschung gestartet');
     };
   }
+  for (let index = 0; index < DECK_RESEARCH.length; index++) {
+    $(`deck-research-${index}-start`).onclick = () => {
+      syncBandits();
+      syncProduction();
+      if (!startDeckCapacityResearch(state, index)) { toast('Forschung nicht möglich'); updateResearchView(); return; }
+      save();
+      updateResearchView();
+      toast('Deck-Forschung gestartet');
+    };
+  }
+  $('free-deck-research-start').onclick = () => {
+    syncBandits();
+    syncProduction();
+    if (!startFreeDeckResearch(state)) { toast('Forschung nicht möglich'); updateResearchView(); return; }
+    save();
+    updateResearchView();
+    toast('Gratis-Deck-Forschung gestartet');
+  };
+  $('free-deck-claim').onclick = () => {
+    syncBandits();
+    syncProduction();
+    const cards = claimFreeDeck(state);
+    if (!cards) { toast(deckCapacity(state) - cardCount(state) < FREE_DECK_CARD_COUNT ? 'Nicht genug freie Deckplätze' : 'Gratis-Deck noch nicht bereit'); updateResearchView(); return; }
+    save();
+    renderQueue();
+    updateResearchView();
+    toast(`🎁 Gratis-Deck erhalten: ${cards.length} Karten`);
+  };
   updateResearchView();
 }
 
@@ -1732,6 +1768,26 @@ function updateResearchView() {
     button.hidden = !unlocked || completed || endsAt != null;
     button.disabled = state.resources.forschung < RESEARCH_COST;
   }
+  for (let index = 0; index < DECK_RESEARCH.length; index++) {
+    const research = state.deckResearch[index];
+    const definition = DECK_RESEARCH[index];
+    const unlocked = index === 0 || state.deckResearch[index - 1].completed;
+    const status = $(`deck-research-${index}-status`);
+    const button = $(`deck-research-${index}-start`);
+    status.textContent = !unlocked ? 'Zuerst Deckgröße I erforschen.' : research.completed ? '✅ Erforscht' :
+      research.endsAt != null ? `⏳ Forschung läuft · noch ${formatTime(research.endsAt - Date.now())}` :
+        `Dauer: ${formatTime(definition.duration)} · Kosten: ${definition.cost} 🔬`;
+    button.hidden = !unlocked || research.completed || research.endsAt != null;
+    button.disabled = state.resources.forschung < definition.cost;
+  }
+  const free = state.freeDeckResearch;
+  $('free-deck-status').textContent = free.completed
+    ? (state.freeDeckReady ? '🎁 Gratis-Deck bereit!' : `Nächstes Gratis-Deck in ${formatTime(freeDeckInterval(state) - (state.freeDeckElapsed || 0))}`)
+    : free.endsAt != null ? `⏳ Verkürzungs-Forschung läuft · noch ${formatTime(free.endsAt - Date.now())}`
+      : `Aktuell alle ${formatTime(freeDeckInterval(state))} · ${state.freeDeckReady ? 'bereit' : `nächstes in ${formatTime(freeDeckInterval(state) - (state.freeDeckElapsed || 0))}`} `;
+  $('free-deck-research-start').hidden = free.completed || free.endsAt != null;
+  $('free-deck-research-start').disabled = state.resources.forschung < FREE_DECK_RESEARCH_COST;
+  $('free-deck-claim').hidden = !state.freeDeckReady;
 }
 
 function updateJobIndicator(indicator, now = Date.now()) {
@@ -1993,6 +2049,7 @@ function syncBandits() {
   const elapsed = Math.max(0, now - activeSince);
   activeSince = now;
   if (!elapsed) return;
+  advanceFreeDeck(state, elapsed);
   const botTurns = state.bot?.turnCount || 0;
   if ((state.bot?.roundElapsed || 0) + elapsed >= botTurnInterval(state) ||
       state.banditElapsed + elapsed >= BANDIT_INTERVAL) syncProduction();

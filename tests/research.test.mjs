@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PACKS, PRODUCTION_INTERVAL, RESEARCH_COST, RESEARCH_DURATION } from '../src/config.js';
-import { addTile, canStartPack, claimFields, maxStartablePacks, migrateState, newState, productionClusters, productionRates, startPack, startPackResearch, startResearch, tileProduction, updateProduction } from './helpers.mjs';
+import { advanceFreeDeck, addTile, canStartPack, claimFreeDeck, claimFields, deckCapacity, maxStartablePacks, migrateState, newState, productionClusters, productionRates, startDeckCapacityResearch, startFreeDeckResearch, startPack, startPackResearch, startResearch, tileProduction, updateProduction } from './helpers.mjs';
 
 test('the town hall enables research without a school, including offline ticks', () => {
   const s = newState();
@@ -81,4 +81,41 @@ test('both map sizes require sequential research before field buying and joker-p
     assert.equal(startPack(loaded, 'gebiet', 1000 + 2 * RESEARCH_DURATION), true);
     assert.equal(loaded.crafting.at(-1).endsAt, 1000 + 2 * RESEARCH_DURATION + PACKS.gebiet.duration);
   }
+});
+
+test('deck capacity upgrades increase the limit sequentially', () => {
+  const s = newState();
+  s.resources.forschung = 500;
+  assert.equal(deckCapacity(s), 6);
+  assert.equal(startDeckCapacityResearch(s, 1, 1000), false);
+  assert.equal(startDeckCapacityResearch(s, 0, 1000), true);
+  updateProduction(s, 1000 + 20 * 60 * 1000);
+  assert.equal(deckCapacity(s), 8);
+  assert.equal(startDeckCapacityResearch(s, 1, 1000 + 20 * 60 * 1000), true);
+  updateProduction(s, 1000 + 50 * 60 * 1000);
+  assert.equal(deckCapacity(s), 10);
+});
+
+test('free deck arrives after active 24 hours and fast research changes it to 10 hours', () => {
+  const s = newState();
+  assert.equal(advanceFreeDeck(s, 24 * 60 * 60 * 1000 - 1), false);
+  assert.equal(s.freeDeckReady, false);
+  assert.equal(advanceFreeDeck(s, 1), true);
+  assert.equal(s.freeDeckReady, true);
+  s.deck = [];
+  s.deckRarities = [];
+  s.hand = null;
+  const cards = claimFreeDeck(s);
+  assert.equal(cards.length, 6);
+  assert.equal(s.freeDeckReady, false);
+
+  s.resources.forschung = 200;
+  assert.equal(startFreeDeckResearch(s, 1000), true);
+  updateProduction(s, 1000 + 30 * 60 * 1000);
+  assert.equal(s.freeDeckResearch.completed, true);
+  assert.equal(advanceFreeDeck(s, 10 * 60 * 60 * 1000), true);
+  s.deck = [];
+  s.deckRarities = [];
+  s.hand = null;
+  assert.equal(claimFreeDeck(s).length, 6);
 });
