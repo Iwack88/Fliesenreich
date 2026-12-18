@@ -1,5 +1,5 @@
-import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, START_SIZE, DEFAULT_WORLD_SIZE, WORLD_SIZES, TERRITORY_FIELD_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, LAGER_BONUS, DECK_RESEARCH, FREE_DECK_RESEARCH_COST, FREE_DECK_RESEARCH_DURATION, FREE_DECK_CARD_COUNT, FREE_DECK_INTERVAL, FAST_FREE_DECK_INTERVAL, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=70';
-import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTurnInterval, botTerritoryStatus, botPackPriority, tileAt, worldOrigin, inPlayerTerritory, inBotTerritory, territoryCells, fieldSlots, fieldRerollCost, paidFieldReroll, claimCandidates, canClaimField, claimFields, deckCapacity, startDeckCapacityResearch, freeDeckInterval, advanceFreeDeck, claimFreeDeck, drawCard, returnHand, placeHand, placeRoadRoute, roadBuildCandidates, roadSegmentLimit, roadRouteLength, validRoadRoute, deleteConnectedRoads, logisticNetworkConnected, logisticPathToLager, devGiveCard, devGiveAllCards, devClearCards, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, startResearch, startPackResearch, startFreeDeckResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=96';
+import { TILES, JOKERS, HAZARDS, CARDS, RARITY, RESOURCE_CHAINS, LAND_TYPES, QUESTS, PACKS, GOLD_ICON, DECK_CAPACITY, BOT_DIFFICULTIES, DELETE_CARD_REWARD, FORTIFY_COST, START_SIZE, DEFAULT_WORLD_SIZE, WORLD_SIZES, TERRITORY_FIELD_COST, RESEARCH_COST, RESEARCH_DURATION, STORAGE_BONUS, LAGER_BONUS, DECK_RESEARCH, FREE_DECK_RESEARCH_COST, FREE_DECK_RESEARCH_DURATION, FREE_DECK_CARD_COUNT, FREE_DECK_INTERVAL, FAST_FREE_DECK_INTERVAL, PRODUCTION_INTERVAL, BANDIT_INTERVAL, BANDIT_CHARGES, SHOP_PRICES, SHOP_DISCOUNT, SUPPLY_CHAINS, MIN_SUPPLIERS, SUPPLIER_OUTPUT, EMERGENCY_RATE, SWAP_COST, INSTANT_JOKERS, MAX_CRAFT_JOBS, TOWN_HALL_OUTPUT } from './config.js?v=71';
+import { newState, migrateState, placeInitialBotCards, runBotTurn, advanceBotTurn, setBotDifficulty, botTurnInterval, botTerritoryStatus, botPackPriority, tileAt, worldOrigin, inPlayerTerritory, inBotTerritory, territoryCells, fieldSlots, fieldRerollCost, paidFieldReroll, claimCandidates, canClaimField, claimFields, deckCapacity, startDeckCapacityResearch, freeDeckInterval, advanceFreeDeck, claimFreeDeck, drawCard, returnHand, placeHand, placeRoadRoute, roadBuildCandidates, roadSegmentLimit, roadRouteLength, validRoadRoute, deleteConnectedRoads, logisticNetworkConnected, logisticPathToLager, devGiveCard, devGiveAllCards, devClearCards, availablePlacementSlots, useJoker, advanceQuest, collectQuestRewards, startResearch, startPackResearch, startFreeDeckResearch, openPack, packChances, cardCount, canDeleteCard, deleteNextCard, partnersOf, pairValue, tileProduction, productionClusters, productionRates, productionWorkStatuses, updateProduction, updateBotProduction, storageCapacity, baseRarity, tileRarity, tileStrength, guardRadius, craftDuration, canStartPack, maxStartablePacks, startPack, canStartRecovery, startRecovery, spawnBandit, advanceBandits, hasTileProtection, fortifyTile, isActiveGuard, isBanditAdjacent, activateGuard, shopStatus, advanceShop, buyShopCard, matchesTileFilter, moveOptions, moveTile, swapTiles, undoMove, moveStepCost, canPayMove, upgradedRarity } from './logic.js?v=97';
 
 const SAVE_KEY = 'fliesenreich-save-v9';
 const TILE = 96;
@@ -897,11 +897,7 @@ function updateHud() {
   const caps = storageCapacity(state);
   if ($('tile-fortify')) $('tile-fortify').disabled = state.resources.waffen < FORTIFY_COST;
   $('r-gold').textContent = `${state.gold}/${caps.gold}`;
-  $('r-holz').textContent = `${state.resources.holz}/${caps.holz}`;
-  $('r-korn').textContent = `${state.resources.korn}/${caps.korn}`;
   $('r-werkzeug').textContent = `${Math.floor(state.resources.werkzeug)}/${caps.werkzeug}`;
-  $('r-eisen').textContent = `${state.resources.eisen}/${caps.eisen}`;
-  $('r-waffen').textContent = `${state.resources.waffen}/${caps.waffen}`;
   $('r-forschung').textContent = fmt(state.resources.forschung);
   $('r-banditen').textContent = formatTime(BANDIT_INTERVAL - state.banditElapsed);
   const readyPacks = Object.values(state.packs).reduce((sum, count) => sum + count, 0);
@@ -2359,8 +2355,23 @@ function drawRoadTile(tile, x, y) {
   const dirtDark = '#735838';
   const dirtLight = '#b09264';
 
-  ctx.fillStyle = '#4e9c45';
+  ctx.fillStyle = DEFAULT_GROUND;
   ctx.fillRect(x + 2, y + 2, TILE - 4, TILE - 4);
+
+  ctx.strokeStyle = '#698a50';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 4; col++) {
+      const px = x + col * 24 + (row % 2 ? 9 : 0), py = y + row * 22 + 12;
+      ctx.moveTo(px - 4, py - 4);
+      ctx.lineTo(px, py);
+      ctx.lineTo(px + 4, py - 6);
+      ctx.moveTo(px, py);
+      ctx.lineTo(px - 1, py - 8);
+    }
+  }
+  ctx.stroke();
 
   ctx.fillStyle = dirt;
   ctx.fillRect(cx - roadWidth / 2, cy - roadWidth / 2, roadWidth, roadWidth);
@@ -2387,7 +2398,7 @@ function drawRoadTile(tile, x, y) {
     ctx.fill();
   }
 
-  ctx.fillStyle = '#5ea451';
+  ctx.fillStyle = '#698a50';
   for (let i = 0; i < 7; i++) {
     const angle = (seed + i * 97) % 360;
     const radius = 38 + (i % 3) * 3;
